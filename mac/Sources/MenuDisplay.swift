@@ -46,6 +46,8 @@ final class MenuDisplay: NSObject {
         line.passThrough = true; line.restrictHit = false
         button.addSubview(pipes, positioned: .below, relativeTo: nil)
         button.addSubview(line)
+        vox.isHidden = true
+        button.addSubview(vox)
         HoverCard.attach(to: it) { [weak self] in self?.hoverContent() ?? HoverCard.Content(name: "Vox to Txt (Mantra)", what: "", state: "") }
         menuBar.item.isVisible = false              // its menu is on the display now
         layout()
@@ -63,6 +65,20 @@ final class MenuDisplay: NSObject {
     }
 
     private let pipes = HoverCard.PipesView(frame: .zero)
+    // v74 (Marko, 5.12.2026: "when it's not active, it just say VOX. When you start to transcribe, then this ... menu bar is
+    // normal full size"): idle = the short word VOX only; recording, paused, writing, a take that did not land, or suggestions
+    // showing = the full status line as before.
+    private let vox: NSTextField = {
+        let t = NSTextField(labelWithString: "VOX")
+        t.font = .monospacedSystemFont(ofSize: 9.5, weight: .semibold)
+        t.textColor = NSColor(white: 0.85, alpha: 1)
+        t.alignment = .center
+        return t
+    }()
+    private var active: Bool {
+        guard let s = stripe else { return false }
+        return s.recorder.recording || s.busy || (s.unlanded && !s.lastText.isEmpty) || s.suggesting
+    }
     /// where the item is on the screen (v52: a click on it while suggestions show must not count as a click elsewhere)
     var itemFrame: NSRect? { item?.button?.window?.frame }
 
@@ -108,11 +124,20 @@ final class MenuDisplay: NSObject {
         syncCopyMode()
         guard let s = stripe, let it = item, let button = it.button else { return }
         let line = s.face.line
+        let h = max(18, button.bounds.height - 4)
+        pipes.frame = button.bounds
+        if !active {
+            line.isHidden = true; vox.isHidden = false
+            let vw = ceil(vox.attributedStringValue.size().width) + 10
+            if vw != shownWidth { shownWidth = vw; it.length = vw + 6 + 8 }
+            let vh = ceil(vox.attributedStringValue.size().height)
+            vox.frame = NSRect(x: 7, y: (button.bounds.height - vh) / 2, width: vw, height: vh)
+            return
+        }
+        line.isHidden = false; vox.isHidden = true
         let words = line.stringValue.isEmpty ? 0 : ceil(line.attributedStringValue.size().width) + 16
         let w = max(words, 8)
         if w != shownWidth { shownWidth = w; it.length = w + 6 + 8 }
-        let h = max(18, button.bounds.height - 4)
-        pipes.frame = button.bounds
         line.frame = NSRect(x: 7, y: (button.bounds.height - h) / 2, width: w, height: h)
     }
 }
