@@ -28,7 +28,9 @@ final class MenuDisplay: NSObject {
         let d = UserDefaults.standard
         d.set(true, forKey: "NSStatusItem Visible " + MenuDisplay.name)       // a Cmd-drag out of the bar is undone at the next start
         let key = "NSStatusItem Preferred Position " + MenuDisplay.name
-        if d.object(forKey: key) == nil { d.set(0, forKey: key) }
+        // v75 (Marko, 5.12.2026: "automatically position my Vox icon to be last in the menu bar, so it is never under the camera
+        // notch"): at every start the place is reset to the far right (next to Control Centre and the clock), even after a Cmd-drag
+        d.set(0, forKey: key)
         let it = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         it.autosaveName = MenuDisplay.name
         it.isVisible = true
