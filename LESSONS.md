@@ -303,3 +303,9 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - The --settings-shot off-screen render draws the window without its dark appearance and without labels; the real window captured by its window id (screencapture -l) is the proof.
 
 - 15.12.2026: watch typing with a listen-only tap; a filter tap only for the one shortcut, only while it can be used (MANTRA_MANIFEST modules/input-taps.md).
+
+## v81, 15.12.2026
+- A one-expression closure body that gets a second statement needs `return`: the first v81 run failed on exactly that (Adapters.groq). Read the run, one fix.
+- Mac runners on GitHub can queue 15+ minutes and the job is then cancelled with no step run; a rerun got a runner in 6 min. Rerun once before giving up.
+- Upload format: the lossless FLAC (about 60 % of the WAV) is the only choice that passes "no more differences than the engine's own variation"; every Opus/AAC setting changed 1.5 to 3 words in 100.
+- Short clips (6 s) show no time gain from a smaller file; measure long takes for that.
