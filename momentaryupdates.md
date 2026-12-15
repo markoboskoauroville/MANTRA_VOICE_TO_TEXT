@@ -456,3 +456,16 @@ Pixel centring of VOX continued: v78 (-0.35 pt) measured worse (top 7, bottom 8.
 > "Any other suspects which can cause this kind of delays and problems you simply need to check the code and fix the bugs with your worker."
 
 v80: typing suggestions no longer make a key wait. **Status:** pushed, installed when the master releases the Mac.
+
+## 15.12.2026 (relayed by the hub session, Marko's words)
+
+> quickly test my VOX engine with Frankfurt or without Frankfurt and let me know what is the faster way to transcribe.
+
+> Again, I have a bug
+
+(That sentence went on to another app; no Vox bug was described in words.)
+
+> seems like our vox engine needs update please give it to fable to fix it
+
+- Measure Frankfurt against direct, same clips, same conditions, short and long, English and Croatian; find the cause of the slow takes. **Status:** in work (v81)
+- Make the faster way automatic; a wrong command-line value never starts a second app; a take is never lost. **Status:** in work (v81)
