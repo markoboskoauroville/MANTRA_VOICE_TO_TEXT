@@ -447,3 +447,7 @@ Meaning: "batteries" is his speech-to-text for Beatrice (Speechify beatrice_32, 
 ## 15.12.2026, v78
 
 Same words as v77 (pixel centring). v77 measured on a 1x capture: L13 R13, top 7, bottom 7.69 (rows 7 to 15 solid, row 16 at 31 percent). v78 nudges the label 0.35 pt down.
+
+## 15.12.2026, v79
+
+Pixel centring of VOX continued: v78 (-0.35 pt) measured worse (top 7, bottom 8.15); v79 uses +0.35 pt.
