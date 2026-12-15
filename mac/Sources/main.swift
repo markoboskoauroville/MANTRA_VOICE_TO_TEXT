@@ -1437,9 +1437,9 @@ if CommandLine.arguments.contains("--selftest") {
     let m4a = Upload.aac(wav16: toneWav)
     t("upload: Apple AAC makes a smaller file (\(m4a?.count ?? 0) of \(toneWav.count) bytes)", (m4a?.count ?? Int.max) < toneWav.count / 2)
     let small = Upload.small(source: tmpWav, wav: toneWav, seconds: 4)
-    t("upload: the copy that goes up is small (\(small.label), \(small.data.count) bytes)", small.ext != "wav" && small.data.count < toneWav.count / 2)
+    t("upload: the copy that goes up is small (\(small.label), \(small.data.count) bytes)", small.ext != "wav" && small.data.count < toneWav.count)
     t("upload: a very short take goes up as the WAV", Upload.small(source: tmpWav, wav: toneWav, seconds: 1).ext == "wav")
-    if Upload.ffmpeg != nil { t("upload: ffmpeg is here and makes Opus", small.ext == "ogg") } else { print("NOTE upload: no ffmpeg on this machine, Apple AAC was used (\(small.ext))") }
+    if Upload.ffmpeg != nil { t("upload: ffmpeg is here and makes FLAC", small.ext == "flac") } else { print("NOTE upload: no ffmpeg on this machine, Apple AAC was used (\(small.ext))") }
     t("upload: a missing source falls back, the take still goes", Upload.small(source: URL(fileURLWithPath: "/nonexistent/x.aiff"), wav: toneWav, seconds: 4).data.count > 200)
     // v81: the take is in History at once (a test folder, never his History)
     let hdir = FileManager.default.temporaryDirectory.appendingPathComponent("vox-selftest-history-\(UUID().uuidString)")

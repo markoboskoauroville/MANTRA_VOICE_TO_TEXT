@@ -1,6 +1,6 @@
 // v81 THE SMALL COPY THAT GOES UP (Marko, 15.12.2026: "To record my voice in a full quality, then using FFmpeg, reduce it to
 // minimal file size, which is good enough for voice recognition."). The take is recorded and kept lossless at the microphone's
-// own rate (Recorder, History); what travels is a small mono 16 kHz Opus file made by ffmpeg from that original. Measured on
+// own rate (Recorder, History); what travels is a lossless mono 16 kHz FLAC file (v81 decision: Opus changed 1.5 to 3 words in 100) made by ffmpeg from that original. Measured on
 // 15.12.2026: the uncompressed WAV (32 KB per second of speech) was the slow tail of long takes on a loaded line.
 //   ffmpeg: found by its full path, started without a shell, with a time limit.
 //   ffmpeg missing or failing: Apple's own AAC encoder; that failing too: the WAV as before. The take always goes through.
@@ -10,7 +10,7 @@ import Foundation
 
 struct Clip {
     let data: Data
-    let ext: String            // wav | ogg | m4a
+    let ext: String            // wav | flac | m4a
     let mime: String
     let label: String          // for the log: "WAV", "Opus 16", "AAC 32"
     static func wav(_ d: Data) -> Clip { Clip(data: d, ext: "wav", mime: "audio/wav", label: "WAV") }
@@ -24,7 +24,7 @@ enum Upload {
     static var on: Bool { UserDefaults.standard.object(forKey: "uploadSmall") == nil ? true : UserDefaults.standard.bool(forKey: "uploadSmall") }
     /// Opus bit rate in kbit/s: the smallest that kept the recognition in the comparison of 15.12.2026 (TAKEOVER, v81)
     static var kbit: Int { let v = UserDefaults.standard.integer(forKey: "uploadKbit"); return (6...64).contains(v) ? v : defaultKbit }
-    static let defaultKbit = 24
+    static let defaultKbit = 24   // (unused since the FLAC default: Opus is not made any more)
     /// takes shorter than this go up as the WAV: starting the encoder costs more than the few kilobytes save
     static let shortest = 2.0
 
@@ -35,9 +35,9 @@ enum Upload {
     static func small(source: URL, wav: Data, seconds: Double) -> Clip {
         guard seconds >= shortest else { return .wav(wav) }
         let t0 = Date()
-        if let d = opus(source, kbit: kbit, limit: 3 + seconds * 0.1), d.count < wav.count {
-            appendLog(String(format: "upload: Opus %d kbit/s, %d KB instead of %d KB, encoded in %.2f s", kbit, d.count / 1000, wav.count / 1000, Date().timeIntervalSince(t0)))
-            return Clip(data: d, ext: "ogg", mime: "audio/ogg", label: "Opus \(kbit)")
+        if let d = flac(source, limit: 3 + seconds * 0.1), d.count < wav.count {
+            appendLog(String(format: "upload: FLAC 16 kHz mono, %d KB instead of %d KB, encoded in %.2f s", d.count / 1000, wav.count / 1000, Date().timeIntervalSince(t0)))
+            return Clip(data: d, ext: "flac", mime: "audio/flac", label: "FLAC")
         }
         if let d = aac(wav16: wav), d.count < wav.count {
             appendLog(String(format: "upload: ffmpeg not used (%@), Apple AAC 32 kbit/s, %d KB instead of %d KB, %.2f s", ffmpeg == nil ? "not installed" : "it failed", d.count / 1000, wav.count / 1000, Date().timeIntervalSince(t0)))
@@ -48,20 +48,20 @@ enum Upload {
     }
 
     /// ffmpeg, full path, no shell, a time limit; nil on any failure
-    static func opus(_ source: URL, kbit: Int, limit: TimeInterval) -> Data? {
+    static func flac(_ source: URL, limit: TimeInterval) -> Data? {
         guard let ff = ffmpeg else { return nil }
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("vox-up-\(UUID().uuidString).ogg")
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("vox-up-\(UUID().uuidString).flac")
         defer { try? FileManager.default.removeItem(at: out) }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: ff)
         p.arguments = ["-nostdin", "-v", "error", "-y", "-i", source.path, "-vn", "-ac", "1", "-ar", "16000",
-                       "-c:a", "libopus", "-b:a", "\(kbit)k", "-application", "voip", out.path]
+                       "-c:a", "flac", out.path]
         p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         let done = DispatchSemaphore(value: 0)
         p.terminationHandler = { _ in done.signal() }
         do { try p.run() } catch { return nil }
         if done.wait(timeout: .now() + limit) == .timedOut { p.terminate(); return nil }
-        guard p.terminationStatus == 0, let d = try? Data(contentsOf: out), d.count > 200, d.prefix(4) == Data("OggS".utf8) else { return nil }
+        guard p.terminationStatus == 0, let d = try? Data(contentsOf: out), d.count > 200, d.prefix(4) == Data("fLaC".utf8) else { return nil }
         return d
     }
 
