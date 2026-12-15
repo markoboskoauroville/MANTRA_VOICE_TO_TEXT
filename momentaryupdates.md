@@ -451,3 +451,8 @@ Same words as v77 (pixel centring). v77 measured on a 1x capture: L13 R13, top 7
 ## 15.12.2026, v79
 
 Pixel centring of VOX continued: v78 (-0.35 pt) measured worse (top 7, bottom 8.15); v79 uses +0.35 pt.
+
+## 15.12.2026
+> "Any other suspects which can cause this kind of delays and problems you simply need to check the code and fix the bugs with your worker."
+
+v80: typing suggestions no longer make a key wait. **Status:** pushed, installed when the master releases the Mac.

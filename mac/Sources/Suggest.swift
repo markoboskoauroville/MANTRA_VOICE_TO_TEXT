@@ -12,7 +12,7 @@
 // more). Croatian letters come back by themselves (zelim → želim). His names and personal words are never "corrected".
 // Nothing he types is stored or logged: the word being typed and the two words before it live in memory only.
 //
-// The keys are read by an event tap (the Accessibility permission the app already has); Option+Space is swallowed only
+// The keys are read by a listen-only event tap (the Accessibility permission the app already has); Option+Space is swallowed only
 // while a suggestion is showing. Off in password boxes (secure input), in terminals, in Vox's own windows and while a
 // take is recorded.
 import AppKit
@@ -368,8 +368,23 @@ final class TypingSuggest {
         set { UserDefaults.standard.set(newValue, forKey: "typingSuggestions"); DispatchQueue.main.async { shared.apply() } }
     }
     private(set) var tapFailed = false
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
+    // v80 (15.12.2026, MANTRA_MANIFEST modules/input-taps.md): his typing is only LISTENED to, so no key ever waits for this app;
+    // the filter that takes Option+Space is on only while a suggestion is showing. Both on their own threads.
+    private lazy var look = TapGuard("vox typing", types: [.keyDown, .leftMouseDown, .rightMouseDown], filter: false, log: { t in DispatchQueue.main.async { appendLog(t) } }) { [weak self] type, event in
+        guard event.getIntegerValueField(.eventSourceUserData) != TypingSuggest.mark, !TypingSuggest.isTake(event, type), let e = event.copy() else { return false }
+        DispatchQueue.main.async { self?.handle(type, e) }
+        return false
+    }
+    private lazy var accept = TapGuard("vox accept", types: [.keyDown], log: { t in DispatchQueue.main.async { appendLog(t) } }) { [weak self] type, event in
+        guard TypingSuggest.isTake(event, type) else { return false }
+        DispatchQueue.main.async { if let self, let first = self.shown.first { self.put(first) } }
+        return true
+    }
+    /// Option+Space: any thread
+    private static func isTake(_ e: CGEvent, _ type: CGEventType) -> Bool {
+        type == .keyDown && e.getIntegerValueField(.keyboardEventKeycode) == Int64(kVK_Space) && e.flags.contains(.maskAlternate)
+            && e.flags.intersection([.maskShift, .maskCommand, .maskControl]).isEmpty
+    }
     private var word = ""
     private var prev: [String] = []
     private var recent: [String] = []          // v55: the last words typed, in memory only, for the local model (gone on a click or an app change)
@@ -382,7 +397,7 @@ final class TypingSuggest {
     private var textBox: Bool?                 // is the focus a text box (asked once per place: after a click or an app change)
     private var boxPid: pid_t = 0
     private var generation = 0
-    private(set) var shown: [Suggestion] = []
+    private(set) var shown: [Suggestion] = [] { didSet { if accept.made { accept.enable(!shown.isEmpty) } } }
     private let strip = SuggestStrip()
     private let queue = Personal.queue
     private weak var stripe: Stripe?
@@ -402,33 +417,23 @@ final class TypingSuggest {
     }
 
     private func start() {
-        guard tap == nil else { return }
-        let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.leftMouseDown.rawValue) | (1 << CGEventType.rightMouseDown.rawValue)
-        let cb: CGEventTapCallBack = { _, type, event, ref in
-            let me = Unmanaged<TypingSuggest>.fromOpaque(ref!).takeUnretainedValue()
-            return me.handle(type, event) ? nil : Unmanaged.passUnretained(event)
-        }
-        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask,
-                                        callback: cb, userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
+        guard !look.made else { return }
+        guard look.start(), accept.start() else {
+            look.stop(); accept.stop()
             tapFailed = true
             appendLog("typing suggestions: macOS did not give the keys (Accessibility or Input Monitoring is missing): PERMISSIONS")
             return
         }
+        accept.enable(!shown.isEmpty)
         tapFailed = false
-        tap = t
-        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: t, enable: true)
         appendLog("typing suggestions: on (Option+Space takes the first)")
         queue.async { _ = Lexicon.get("en"); _ = Lexicon.get("hr"); if !Personal.shared.built { Personal.shared.build() } }
     }
 
     private func stop() {
         clear()
-        if let t = tap { CGEvent.tapEnable(tap: t, enable: false) }
-        if let s = source { CFRunLoopRemoveSource(CFRunLoopGetMain(), s, .commonModes) }
-        if tap != nil { appendLog("typing suggestions: off") }
-        tap = nil; source = nil
+        if look.made { appendLog("typing suggestions: off") }
+        look.stop(); accept.stop()
     }
 
     private func reset(place: Bool) {
@@ -450,32 +455,26 @@ final class TypingSuggest {
         return Writer.terminals.contains(app.bundleIdentifier ?? "")
     }
 
-    /// true = the key is swallowed (only Option+Space while a suggestion is showing)
-    private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }; return false }
-        if event.getIntegerValueField(.eventSourceUserData) == TypingSuggest.mark { return false }
+    /// main thread, after the key has gone on to its app
+    private func handle(_ type: CGEventType, _ event: CGEvent) {
         if type != .keyDown {
             // a click ON a suggestion (the strip, or the menu bar item) must find it still there; any other click moves the caret
-            if !shown.isEmpty, ownClick(event.location) { return false }
-            reset(place: true); return false
+            if !shown.isEmpty, ownClick(event.location) { return }
+            reset(place: true); return
         }
-        if quiet { if !word.isEmpty || !shown.isEmpty || !prev.isEmpty { reset(place: true) }; return false }
+        if quiet { if !word.isEmpty || !shown.isEmpty || !prev.isEmpty { reset(place: true) }; return }
         let flags = event.flags
         let code = event.getIntegerValueField(.keyboardEventKeycode)
-        if flags.contains(.maskCommand) || flags.contains(.maskControl) { reset(place: false); return false }
-        if code == Int64(kVK_Space), flags.contains(.maskAlternate), !flags.contains(.maskShift) {
-            if let first = shown.first { put(first); return true }
-            return false
-        }
+        if flags.contains(.maskCommand) || flags.contains(.maskControl) { reset(place: false); return }
         if code == Int64(kVK_Delete) {
             if word.isEmpty { reset(place: false) } else { word.removeLast(); changed() }
-            return false
+            return
         }
         var len = 0
         var buf = [UniChar](repeating: 0, count: 8)
         event.keyboardGetUnicodeString(maxStringLength: 8, actualStringLength: &len, unicodeString: &buf)
         let s = String(utf16CodeUnits: buf, count: len)
-        guard let c = s.first, s.count == 1 else { reset(place: false); return false }
+        guard let c = s.first, s.count == 1 else { reset(place: false); return }
         if c.isLetter || ((c == "'" || c == "’") && !word.isEmpty) {
             if word.isEmpty { askBox() }
             word.append(c)
@@ -492,7 +491,6 @@ final class TypingSuggest {
         } else {
             reset(place: false)            // arrows, Esc, function keys: the caret may be anywhere now
         }
-        return false
     }
 
     private func ownClick(_ p: CGPoint) -> Bool {

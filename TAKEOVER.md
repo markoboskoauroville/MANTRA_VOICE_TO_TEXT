@@ -291,3 +291,7 @@ Marko: "with all my apps on the menu bar, make a comprehensive pop-up menu. When
 ## History: older state paragraphs
 
 **v62 state, 21.11.2026 (superseded by v63/v64: the centre oval is deleted).** Waiting for Marko: (1) press F1, talk, watch the bottom ellipse, say if the bars move too little or too much (not proven with a real take, nor on the MacBook screen); (2) decide about v61's TakeHUD centre oval, which now shows together with the new ellipse: remove, keep, or keep only for Transcribing. Site voicetotext.markobosko.org deployed showing v62 with the indicator picture.
+
+## v80 (15.12.2026)
+Typing suggestions (Suggest.swift): the keys are only listened to (no key waits for Vox); the filter for Option+Space exists only while a suggestion shows.
+Both on their own threads (TapGuard.swift, kit tap-guard, MANTRA_MANIFEST modules/input-taps.md). Marko has the suggestions switched off, so v79 held nothing.

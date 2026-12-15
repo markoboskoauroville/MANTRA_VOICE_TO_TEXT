@@ -301,3 +301,5 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - Two labels made equal width by a constraint shrank MICROPHONE to "MICROPH": give both titles the measured width of the longer word.
 - A label with a click gesture recogniser cannot be pressed by Accessibility: a small NSTextField subclass with mouseDown and accessibilityPerformPress serves the mouse and the tests.
 - The --settings-shot off-screen render draws the window without its dark appearance and without labels; the real window captured by its window id (screencapture -l) is the proof.
+
+- 15.12.2026: watch typing with a listen-only tap; a filter tap only for the one shortcut, only while it can be used (MANTRA_MANIFEST modules/input-taps.md).
