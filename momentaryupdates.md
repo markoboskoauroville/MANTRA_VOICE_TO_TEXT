@@ -437,3 +437,9 @@ Meaning: "batteries" is his speech-to-text for Beatrice (Speechify beatrice_32, 
 > Update my Vox to text application, just icon color, it needs to be as other icons of my application up there, which are copper, copper. And then I don't need pipes around my vox icon.
 
 **Status 15.12.2026:** built in v76. The idle VOX word in the menu bar is copper #e8a07a; the grey pipes around it are gone (MenuDisplay.swift). The active status line, its states and the recording indication are untouched.
+
+## 15.12.2026, v77 (pixel centring)
+
+> Always for my icons everything must be 100% centered, vertical and horizontal ... I am very sensitive, even one pixel off is not acceptable.
+
+**Status 15.12.2026:** v76 measured on a capture of the item: 13 px left, 13 px right, 7 top, 8 bottom (ink about 0.4 px high). v77 changes the font to 10.5 pt (8 cap rows) to make it even.

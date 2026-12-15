@@ -70,7 +70,7 @@ final class MenuDisplay: NSObject {
     // showing = the full status line as before.
     private let vox: NSTextField = {
         let t = NSTextField(labelWithString: "VOX")
-        t.font = .monospacedSystemFont(ofSize: 9.5, weight: .semibold)
+        t.font = .monospacedSystemFont(ofSize: 10.5, weight: .semibold)   // v77: 10.5 pt gives 8 cap rows, even, so 24 pt bar centres to the pixel (v76 had 7.3 rows, 0.4 px high)
         t.textColor = NSColor(srgbRed: 0.910, green: 0.627, blue: 0.478, alpha: 1)   // v76: COPPER #e8a07a like the other Mantra apps (Marko 15.12.2026)
         t.alignment = .center
         return t
