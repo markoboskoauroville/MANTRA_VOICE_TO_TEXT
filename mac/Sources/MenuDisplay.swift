@@ -130,7 +130,7 @@ final class MenuDisplay: NSObject {
             let vw = ceil(vox.attributedStringValue.size().width) + 10
             if vw != shownWidth { shownWidth = vw; it.length = vw + 6 + 8 }
             let vh = ceil(vox.attributedStringValue.size().height)
-            vox.frame = NSRect(x: 7, y: (button.bounds.height - vh) / 2, width: vw, height: vh)
+            vox.frame = NSRect(x: 7, y: (button.bounds.height - vh) / 2 - 0.35, width: vw, height: vh)   // v78: measured ink 0.35 px high at 1x: nudged down
             return
         }
         line.isHidden = false; vox.isHidden = true

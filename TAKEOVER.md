@@ -1,3 +1,4 @@
+**v78, 15.12.2026 (CURRENT):** VOX nudged 0.35 pt down: v77 measured 13/13 px left/right and 7 top / 7.69 bottom (ink 0.35 px high).
 **v77, 15.12.2026 (CURRENT):** VOX font 10.5 pt so its capitals are 8 pixel rows, centred to the pixel in the 24 pt bar (Marko: "everything must be 100% centered, vertical and horizontal ... even one pixel off is not acceptable"). v76: copper, no pipes.
 **v76, 15.12.2026 (CURRENT):** menu-bar VOX is copper #e8a07a and has no pipes (Marko: "just icon color ... copper, copper. And then I don't need pipes around my vox icon"). Only MenuDisplay.swift changed.
 **v73, 24.11.2026 (CURRENT; v72 the same day had the MICROPHONE title cut to "MICROPH").** Marko, 24.11.2026 (word for word in momentaryupdates.md): choose input and output "basically affecting the whole system", and "I want to see which devices are active ... microphone and speak[er]".

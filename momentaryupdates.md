@@ -443,3 +443,7 @@ Meaning: "batteries" is his speech-to-text for Beatrice (Speechify beatrice_32, 
 > Always for my icons everything must be 100% centered, vertical and horizontal ... I am very sensitive, even one pixel off is not acceptable.
 
 **Status 15.12.2026:** v76 measured on a capture of the item: 13 px left, 13 px right, 7 top, 8 bottom (ink about 0.4 px high). v77 changes the font to 10.5 pt (8 cap rows) to make it even.
+
+## 15.12.2026, v78
+
+Same words as v77 (pixel centring). v77 measured on a 1x capture: L13 R13, top 7, bottom 7.69 (rows 7 to 15 solid, row 16 at 31 percent). v78 nudges the label 0.35 pt down.
