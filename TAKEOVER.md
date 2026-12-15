@@ -295,3 +295,5 @@ Marko: "with all my apps on the menu bar, make a comprehensive pop-up menu. When
 ## v80 (15.12.2026)
 Typing suggestions (Suggest.swift): the keys are only listened to (no key waits for Vox); the filter for Option+Space exists only while a suggestion shows.
 Both on their own threads (TapGuard.swift, kit tap-guard, MANTRA_MANIFEST modules/input-taps.md). Marko has the suggestions switched off, so v79 held nothing.
+
+Installed 15.12.2026 in /Applications (the version before: ~/Backups/INPUT_TAPS_2026-12-15).
