@@ -46,7 +46,6 @@ final class MenuDisplay: NSObject {
         let line = s.face.line
         line.removeFromSuperview()
         line.passThrough = true; line.restrictHit = false
-        button.addSubview(pipes, positioned: .below, relativeTo: nil)
         button.addSubview(line)
         vox.isHidden = true
         button.addSubview(vox)
@@ -66,14 +65,13 @@ final class MenuDisplay: NSObject {
         }
     }
 
-    private let pipes = HoverCard.PipesView(frame: .zero)
     // v74 (Marko, 5.12.2026: "when it's not active, it just say VOX. When you start to transcribe, then this ... menu bar is
     // normal full size"): idle = the short word VOX only; recording, paused, writing, a take that did not land, or suggestions
     // showing = the full status line as before.
     private let vox: NSTextField = {
         let t = NSTextField(labelWithString: "VOX")
         t.font = .monospacedSystemFont(ofSize: 9.5, weight: .semibold)
-        t.textColor = NSColor(white: 0.85, alpha: 1)
+        t.textColor = NSColor(srgbRed: 0.910, green: 0.627, blue: 0.478, alpha: 1)   // v76: COPPER #e8a07a like the other Mantra apps (Marko 15.12.2026)
         t.alignment = .center
         return t
     }()
@@ -127,7 +125,6 @@ final class MenuDisplay: NSObject {
         guard let s = stripe, let it = item, let button = it.button else { return }
         let line = s.face.line
         let h = max(18, button.bounds.height - 4)
-        pipes.frame = button.bounds
         if !active {
             line.isHidden = true; vox.isHidden = false
             let vw = ceil(vox.attributedStringValue.size().width) + 10

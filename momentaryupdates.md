@@ -431,3 +431,9 @@ Meaning: "batteries" is his speech-to-text for Beatrice (Speechify beatrice_32, 
 > "Please fix my system now. Nothing is working in my walks to text. When I'm in this talk mode, there is no audio coming to the talk mode. What's wrong? And in voice to text, want to have under sound ability to choose input and output, basically affecting the whole system right from that setting."
 
 > "In the talk mode, the same thing. Multiply the settings everywhere. Input, output. I want to see which devices are active. In talk mode as well. In the main user interface in front, I want to see microphone and speak"
+
+## 15.12.2026, v76 (menu-bar icon copper, no pipes)
+
+> Update my Vox to text application, just icon color, it needs to be as other icons of my application up there, which are copper, copper. And then I don't need pipes around my vox icon.
+
+**Status 15.12.2026:** built in v76. The idle VOX word in the menu bar is copper #e8a07a; the grey pipes around it are gone (MenuDisplay.swift). The active status line, its states and the recording indication are untouched.
