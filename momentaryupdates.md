@@ -467,5 +467,17 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 
 > seems like our vox engine needs update please give it to fable to fix it
 
-- Measure Frankfurt against direct, same clips, same conditions, short and long, English and Croatian; find the cause of the slow takes. **Status:** in work (v81)
-- Make the faster way automatic; a wrong command-line value never starts a second app; a take is never lost. **Status:** in work (v81)
+- Measure Frankfurt against direct, same clips, same conditions, short and long, English and Croatian; find the cause of the slow takes. **Status:** measured and answered 15.12.2026 (TAKEOVER, v81)
+- Make the faster way automatic; a wrong command-line value never starts a second app; a take is never lost. **Status:** relay version 5 live; the app's v81 source is on main, PARKED before its first build (TAKEOVER, v81)
+
+> Yes, that's the good direction. To record my voice in a full quality, then using FFmpeg, reduce it to minimal file size, which is good enough for voice recognition.
+
+- Full-quality recording kept, a small ffmpeg copy uploaded. **Status:** written for v81 (Upload.swift), the bit rate not decided: comparison stopped at 17 of 27 clips (TAKEOVER, v81)
+
+> On every startup of the app there must be some kind of test, testing the response of every engine there in my VOX application. And then just next to it, similar to a ping, some number, milliseconds response. And then I can see when I open all my engines which one is the fastest.
+
+- **Status:** not started, planned as v82 (TAKEOVER, v82)
+
+> (Marko decided, relayed:) Vasyl's videos first, everything else waits for the next credit week.
+
+- VOX parked 15.12.2026: v80 stays installed and running.
