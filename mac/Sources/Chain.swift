@@ -50,14 +50,14 @@ enum Chain {
 
     static func once(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double) -> Result<String, EngineError> {
         // v20: a cloud engine goes through Frankfurt first (the relay does its keys and retries); direct only when the relay does not answer
-        if Frankfurt.runsThere(s.id) {
-            if let r = Frankfurt.run(s, wav: wav, lang: lang) { return r }
-            Hear.route = Frankfurt.on ? "direct (Frankfurt did not answer)" : "direct"
-        } else { Hear.route = "this Mac" }
+        // v81: Frankfurt or direct, whichever was faster lately, the other as the hedge when the first is late (Routes)
+        if Frankfurt.runsThere(s.id) { return Routes.run(s, source: source, wav: wav, lang: lang, seconds: seconds) }
+        Hear.route = "this Mac"
         return direct(s, source: source, wav: wav, lang: lang, seconds: seconds)
     }
 
-    static func direct(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double) -> Result<String, EngineError> {
+    /// `clip`: the small copy for the engines that take it (v81, Upload); nil or another engine: the WAV as always
+    static func direct(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double, clip: Clip? = nil) -> Result<String, EngineError> {
         switch s.id {
         case "parakeet": return Ears.server(source, lang: lang, model: "parakeet")
         case "whisper":
@@ -65,8 +65,8 @@ enum Chain {
             let r = Whisper.transcribe(source, lang: lang)
             Hear.lastLang = Whisper.lastLang
             return r
-        case "groq_turbo": return Adapters.groq(model: "whisper-large-v3-turbo", wav, lang: lang)
-        case "groq_v3": return Adapters.groq(model: "whisper-large-v3", wav, lang: lang)
+        case "groq_turbo": return Adapters.groq(model: "whisper-large-v3-turbo", wav, lang: lang, clip: clip)
+        case "groq_v3": return Adapters.groq(model: "whisper-large-v3", wav, lang: lang, clip: clip)
         case "cloudflare": return Adapters.cloudflare(wav, lang: lang)
         case "gemini": return Adapters.gemini(wav, lang: lang)
         case "deepgram": return Adapters.deepgram(wav, lang: lang)

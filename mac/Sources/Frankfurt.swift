@@ -86,6 +86,12 @@ enum Frankfurt {
     }
 
     static var relayVersion: Int { version }
+    /// v81: what the last look found, without asking again: a take never waits for a /health round trip (the look runs when
+    /// F1 goes down and every 20 s). Only the very first use in a process asks, so a command-line test knows the relay too.
+    static var usable: Bool {
+        lock.lock(); let never = checked == Date.distantPast, was = alive; lock.unlock()
+        return never ? check() : was
+    }
     /// the menu bar's badge: FRA while the switch is on and the relay answered last time, else DIR
     static var badge: String { on && alive ? "FRA" : "DIR" }
     /// the line at the top of ⚙ (asks the relay: call off the main thread)
@@ -132,44 +138,51 @@ enum Frankfurt {
 
     // MARK: one job
 
-    /// nil = the relay did not answer, run the engine direct; otherwise the engine's own answer through Frankfurt
-    static func run(_ spec: EngineSpec, wav: Data, lang: String) -> Result<String, EngineError>? {
-        guard on, runsThere(spec.id), reachable() else { return nil }
+    /// One take through the relay. nil = the relay did not answer at all (the caller goes direct); otherwise the engine's own
+    /// answer and the route line of the take. v81: ONE request for a normal take (relay 4+: the upload is answered with the
+    /// finished text; before, an upload and one to three status polls, each a new connection), the small copy instead of the
+    /// WAV (relay 5+), no /health round trip in front. The route line is returned, never written to a shared place: two
+    /// routes may run at once (Routes).
+    static func job(_ spec: EngineSpec, clip: Clip, seconds: Double, lang: String) -> (result: Result<String, EngineError>, route: String)? {
+        guard on, runsThere(spec.id) else { return nil }
         if lang == "auto" && version < 2 { return nil }                  // the relay learned AUTO in version 2
-        var h = ["Content-Type": "audio/wav"]
+        var h = ["Content-Type": clip.mime, "X-Audio-Seconds": String(format: "%.2f", seconds)]
         let n = Adapters.names()
         if !n.isEmpty { h["X-TTT-Names"] = Adapters.jsonBody2(n).base64EncodedString() }
-        let post = call(Adapters.request(base + "/jobs?engine=\(spec.id)&lang=\(lang)", headers: h, body: wav), timeout: 60)
+        let hold = version >= 4 ? "&wait=25" : ""
+        let post = call(Adapters.request(base + "/jobs?engine=\(spec.id)&lang=\(lang)\(hold)", headers: h, body: clip.data), timeout: 75)
         guard post.status == 200, let id = json(post.data)["id"] as? String else {
             appendLog("frankfurt: job post HTTP \(post.status) \(post.error ?? "")")
             if post.status == 0 || post.status >= 500 { forget(); return nil }
-            return .failure(EngineError("Frankfurt: " + ((json(post.data)["error"] as? String) ?? "refused (HTTP \(post.status))")))
+            return (.failure(EngineError("Frankfurt: " + ((json(post.data)["error"] as? String) ?? "refused (HTTP \(post.status))"))), "Frankfurt")
         }
-        var since = 0
-        let deadline = Date().addingTimeInterval(60 + Double(wav.count) / 32000 * 3 + 40 * 11)
+        var j = json(post.data)
+        var since = (j["version"] as? Int) ?? 0
+        let deadline = Date().addingTimeInterval(60 + seconds * 3 + 40 * 11)
         var lastStatus = ""
-        while Date() < deadline {
-            let r = call(Adapters.request(base + "/jobs/\(id)?since=\(since)&wait=20", method: "GET"), timeout: 40)
-            if r.status != 200 {
-                if r.status == 0 { forget(); _ = call(Adapters.request(base + "/jobs/\(id)/cancel"), timeout: 4); return nil }
-                return .failure(EngineError("Frankfurt: job lost (HTTP \(r.status))"))
-            }
-            let j = json(r.data)
-            since = (j["version"] as? Int) ?? since
+        while true {
             if let s = j["status"] as? String, s != lastStatus { lastStatus = s; Chain.onStatus?(s) }
             switch j["state"] as? String ?? "" {
             case "done":
                 let label = (j["key_label"] as? String) ?? (j["key"] as? String) ?? ""
-                Hear.route = "Frankfurt" + (label.isEmpty ? "" : " · " + label) + ((j["ms"] as? Int).map { String(format: " · %.1f s there", Double($0) / 1000) } ?? "")
-                return .success((j["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
-            case "failed": return .failure(EngineError("Frankfurt: " + ((j["error"] as? String) ?? "failed")))
-            case "cancelled": return .failure(EngineError("Frankfurt: cancelled"))
+                let route = "Frankfurt" + (label.isEmpty ? "" : " · " + label) + ((j["ms"] as? Int).map { String(format: " · %.1f s there", Double($0) / 1000) } ?? "")
+                return (.success((j["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)), route)
+            case "failed": return (.failure(EngineError("Frankfurt: " + ((j["error"] as? String) ?? "failed"))), "Frankfurt")
+            case "cancelled": return (.failure(EngineError("Frankfurt: cancelled")), "Frankfurt")
             default: break
             }
+            guard Date() < deadline else { break }
+            let r = call(Adapters.request(base + "/jobs/\(id)?since=\(since)&wait=20", method: "GET"), timeout: 40)
+            if r.status != 200 {
+                if r.status == 0 { forget(); _ = call(Adapters.request(base + "/jobs/\(id)/cancel"), timeout: 4); return nil }
+                return (.failure(EngineError("Frankfurt: job lost (HTTP \(r.status))")), "Frankfurt")
+            }
+            j = json(r.data)
+            since = (j["version"] as? Int) ?? since
         }
         _ = call(Adapters.request(base + "/jobs/\(id)/cancel"), timeout: 4)
         forget()
-        return .failure(EngineError("Frankfurt: no result in time"))
+        return (.failure(EngineError("Frankfurt: no result in time")), "Frankfurt")
     }
 
     private static func forget() { record(false) }       // a job found the relay gone: the state is recorded (one notice on the change)

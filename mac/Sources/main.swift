@@ -672,7 +672,7 @@ final class Stripe: NSObject {
     }
 
     // A take, from the microphone or (the artificial test, --take <file>) from a recording: written down, styled, typed.
-    func process(_ wav: URL) {
+    func process(_ taken: URL) {
         busy = true
         cancelled = false
         take += 1
@@ -685,6 +685,10 @@ final class Stripe: NSObject {
         let hear = HearEngine.current, styleChosen = StyleEngine.current, textMode = TextMode.current
         let byVoice = voiceTake
         voiceTake = false
+        // v81: the take is in History BEFORE anything is sent (its own folder, the recording moved there, an entry marked
+        // pending). No crash, quit, Esc or next take can lose it or put other audio under its words.
+        let kept = History.begin(take: taken, hear: hear.title, lang: hear.lang, move: taken == recorder.file)
+        let wav = kept.audio
         DispatchQueue.global().async {
             let t0 = Date()
             Ring.lastMove = nil
@@ -701,15 +705,19 @@ final class Stripe: NSObject {
             guard case .success(let words) = heard, !words.trimmingCharacters(in: .whitespaces).isEmpty else {
                 let why: String = { if case .failure(let e) = heard { return e.message }; return "nothing heard" }()
                 DispatchQueue.main.async {
-                    guard mine == self.take, !self.cancelled else { return }
+                    // the audio is not lost: the take stays in the history without words, to be transcribed again there
+                    // v46 (Marko, 17.11.2026: "All future takes must be written in History."): "nothing heard" too
+                    // v81: written before the look at Esc, so a take cancelled while it failed is kept as well
+                    let gone = !(mine == self.take && !self.cancelled)
+                    var v = Version(at: Date(), hear: hear.title, style: "failed: " + why, lang: hear.lang, heard: "", text: "")
+                    v.landed = gone ? "cancelled (Esc), then failed" : "failed"
+                    History.complete(kept.id, audio: wav, v)
+                    appendLog("failed (\(hear.title)): \(why)")
+                    guard !gone else { return }
                     self.escape = nil
                     self.busy = false; self.sending(false); self.dot.color = Ink.red
                     self.say(why, Ink.red, tip: "⚙ → History: this take waits there with its audio for Re-transcribe")
-                    appendLog("failed (\(hear.title)): \(why)")
-                    // the audio is not lost: the take goes in the history without words, to be transcribed again there
-                    // v46 (Marko, 17.11.2026: "All future takes must be written in History."): "nothing heard" too
-                    let e = History.add(wav: wav, Version(at: Date(), hear: hear.title, style: "failed: " + why, lang: hear.lang, heard: "", text: ""))
-                    History.mark(e.id, landed: "failed")
+                    if self.settings?.window.isVisible == true { self.settings?.history.reload() }
                     self.hideSoon(after: 5)
                 }
                 return
@@ -740,8 +748,9 @@ final class Stripe: NSObject {
             DispatchQueue.main.async {
                 guard mine == self.take, !self.cancelled else {
                     appendLog("cancelled (Esc), not typed: \(final)")
-                    let e = History.add(wav: wav, Version(at: Date(), hear: usedTitle, style: style.title, lang: hear.lang, heard: words, text: final))
-                    History.mark(e.id, landed: "cancelled (Esc)")
+                    var v = Version(at: Date(), hear: usedTitle, style: style.title, lang: hear.lang, heard: words, text: final)
+                    v.landed = "cancelled (Esc)"
+                    History.complete(kept.id, audio: wav, v)
                     return
                 }
                 self.escape = nil
@@ -751,7 +760,7 @@ final class Stripe: NSObject {
                 self.lastLang = lang
                 Personal.queue.async { Personal.shared.learn(final) }      // v51: his sentences teach the suggestions
                 self.busy = false
-                let entry = History.add(wav: wav, Version(at: Date(), hear: usedTitle, style: style.title, lang: hear.lang, heard: words,
+                let entry = History.complete(kept.id, audio: wav, Version(at: Date(), hear: usedTitle, style: style.title, lang: hear.lang, heard: words,
                                               text: final))
                 if self.settings?.window.isVisible == true { self.settings?.history.reload(); self.settings?.refreshStats() }
                 let n = final.split(whereSeparator: { $0 == " " || $0 == "\n" }).count
@@ -1286,9 +1295,23 @@ if CommandLine.arguments.contains("--transcribe-file") { exit(FileJobs.cli(Comma
 
 // --hear <engine id> <audio> [en|hr|auto]: one engine alone through its key ring, the time it took (tests, no stripe);
 // with `defaults write com.mantra.voicetotext testDropKeys -int N` the first N keys of each job fail, to see the rotation
-if let i = CommandLine.arguments.firstIndex(of: "--hear"), i + 2 < CommandLine.arguments.count,
-   Catalog.byId(CommandLine.arguments[i + 1]) != nil {
-    let lang = i + 3 < CommandLine.arguments.count ? CommandLine.arguments[i + 3] : "en"
+// v81: a wrong engine id, a missing file or a wrong language prints what is wrong and exits. Until v80 a wrong value fell
+// through this block and the binary started as a SECOND full app (15.12.2026: `--hear groq` took F1 away from the running one).
+if let i = CommandLine.arguments.firstIndex(of: "--hear") {
+    let a = CommandLine.arguments
+    func refuse(_ why: String) -> Never {
+        FileHandle.standardError.write(Data("--hear: \(why)\nusage: --hear <engine id> <audio file> [en|hr|auto] [--only]\nengine ids: \(Catalog.all.map(\.id).joined(separator: ", "))\nNothing was started.\n".utf8))
+        exit(2)
+    }
+    guard i + 2 < a.count else { refuse("an engine id and an audio file are needed") }
+    guard Catalog.byId(a[i + 1]) != nil else { refuse("\"\(a[i + 1])\" is not an engine id") }
+    guard FileManager.default.fileExists(atPath: a[i + 2]) else { refuse("no file at \(a[i + 2])") }
+    var lang = "en"
+    if i + 3 < a.count, !a[i + 3].hasPrefix("-") {
+        guard HearEngine.langs.contains(a[i + 3]) else { refuse("\"\(a[i + 3])\" is not a language (en, hr, auto)") }
+        lang = a[i + 3]
+    }
+    if Frankfurt.on { _ = Frankfurt.usable }                 // v81: the look at the relay is not part of a take's time (the app looks at F1 down)
     let t0 = Date()
     Ring.lastMove = nil
     let e = HearEngine(id: CommandLine.arguments[i + 1], lang: lang)
@@ -1394,6 +1417,51 @@ if CommandLine.arguments.contains("--selftest") {
     t("relay: one summary line per hour while down", (sum.log ?? "").contains("still not reachable") && w4.observe(ok: false, now: t0.addingTimeInterval(3720)).log == nil)
     t("relay: the pause grows 20 s, 1 min, 2 min, 5 min, then 15 min", [1, 2, 3, 4, 5, 9].map { RelayWatch.pause(up: false, misses: $0) } == [20, 60, 120, 300, 900, 900])
     t("relay: the pause is 20 s while up", RelayWatch.pause(up: true, misses: 0) == 20)
+    // v81: the routes (pure part)
+    let rnow = Date()
+    func rs(_ n: Int, audio: Double, secs: Double, ago: Double = 60) -> [RouteSample] { (0..<n).map { _ in RouteSample(at: rnow.addingTimeInterval(-ago), audio: audio, secs: secs) } }
+    t("route: no times yet -> Frankfurt stays first", RouteStats.choose(current: .frankfurt, since: rnow, frankfurt: nil, direct: nil, now: rnow) == .frankfurt)
+    t("route: direct clearly faster on three recent takes -> direct first", RouteStats.choose(current: .frankfurt, since: rnow, frankfurt: RouteStats.pace(rs(3, audio: 10, secs: 3), now: rnow), direct: RouteStats.pace(rs(3, audio: 10, secs: 1.5), now: rnow), now: rnow) == .direct)
+    t("route: a little faster is not enough (no flipping)", RouteStats.choose(current: .frankfurt, since: rnow, frankfurt: 1.0, direct: 0.9, now: rnow) == .frankfurt && RouteStats.choose(current: .direct, since: rnow, frankfurt: 0.9, direct: 1.0, now: rnow) == .direct)
+    t("route: two takes are not a pace, old takes neither", RouteStats.pace(rs(2, audio: 10, secs: 1), now: rnow) == nil && RouteStats.pace(rs(5, audio: 10, secs: 1, ago: 4000), now: rnow) == nil)
+    t("route: direct leads at most two hours", RouteStats.choose(current: .direct, since: rnow.addingTimeInterval(-7300), frankfurt: nil, direct: 0.5, now: rnow) == .frankfurt)
+    t("route: Frankfurt comes back when it is clearly faster", RouteStats.choose(current: .direct, since: rnow, frankfurt: 0.5, direct: 1.0, now: rnow) == .frankfurt)
+    t("route: late = twice the usual time, never under 1.5 s, never over 10 s", RouteStats.lateAfter(usual: 1.0, audio: 10) == 2.5 && RouteStats.lateAfter(usual: 0.2, audio: 3) == 1.5 && RouteStats.lateAfter(usual: 30, audio: 200) == 10)
+    t("route: no usual time yet -> 2.5 s and a little per second of speech", RouteStats.lateAfter(usual: nil, audio: 0) == 2.5 && RouteStats.lateAfter(usual: nil, audio: 1000) == 8)
+    t("route: a long take is expected to take longer", (RouteStats.usual(rs(3, audio: 0, secs: 1), audio: 60, now: rnow) ?? 0) == 3)
+    // v81: the small copy (Apple's encoder always; ffmpeg when this machine has it)
+    let tone = (0..<(16000 * 4)).map { Float(sin(Double($0) * 0.05)) * 0.3 }
+    let toneWav = Ears.wav16(tone)
+    let tmpWav = FileManager.default.temporaryDirectory.appendingPathComponent("vox-selftest-\(UUID().uuidString).wav")
+    try? toneWav.write(to: tmpWav)
+    let m4a = Upload.aac(wav16: toneWav)
+    t("upload: Apple AAC makes a smaller file (\(m4a?.count ?? 0) of \(toneWav.count) bytes)", (m4a?.count ?? Int.max) < toneWav.count / 2)
+    let small = Upload.small(source: tmpWav, wav: toneWav, seconds: 4)
+    t("upload: the copy that goes up is small (\(small.label), \(small.data.count) bytes)", small.ext != "wav" && small.data.count < toneWav.count / 2)
+    t("upload: a very short take goes up as the WAV", Upload.small(source: tmpWav, wav: toneWav, seconds: 1).ext == "wav")
+    if Upload.ffmpeg != nil { t("upload: ffmpeg is here and makes Opus", small.ext == "ogg") } else { print("NOTE upload: no ffmpeg on this machine, Apple AAC was used (\(small.ext))") }
+    t("upload: a missing source falls back, the take still goes", Upload.small(source: URL(fileURLWithPath: "/nonexistent/x.aiff"), wav: toneWav, seconds: 4).data.count > 200)
+    // v81: the take is in History at once (a test folder, never his History)
+    let hdir = FileManager.default.temporaryDirectory.appendingPathComponent("vox-selftest-history-\(UUID().uuidString)")
+    setenv("VOX_HISTORY_DIR", hdir.path, 1)
+    t("history: the test folder is used", History.folder.path == hdir.path)
+    if History.folder.path == hdir.path {
+        let k = History.begin(take: tmpWav, hear: "test", lang: "en", move: false)
+        t("history: a take is there at once, pending, with its audio", History.all().first?.latest.style == History.pendingStyle && History.hasAudio(k.id))
+        t("history: a take left pending is found at the next start, kept with its audio", History.recover() == 1 && (History.all().first?.latest.style ?? "").hasPrefix("failed") && History.hasAudio(k.id))
+        let k2 = History.begin(take: tmpWav, hear: "test", lang: "en", move: false)
+        History.complete(k2.id, audio: k2.audio, Version(at: Date(), hear: "test", style: "none", lang: "en", heard: "one two", text: "one two"))
+        Thread.sleep(forTimeInterval: 2)
+        let e2 = History.all().first { $0.id == k2.id }
+        t("history: the words are written into the same entry", e2?.versions.count == 1 && e2?.latest.text == "one two")
+        t("history: the lossless copy replaced the recording (\(History.audio(k2.id).lastPathComponent))", History.audio(k2.id).lastPathComponent == "take.caf" && History.raw(k2.id) == nil)
+        let back = Audio.pcm16k(History.audio(k2.id)) ?? []
+        func rms(_ v: [Float]) -> Double { v.isEmpty ? 0 : (v.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(v.count)).squareRoot() }
+        t("history: the lossless copy holds the same sound (\(back.count) of \(tone.count) samples, level \(rms(back)) of \(rms(tone)))", abs(back.count - tone.count) < 2048 && abs(rms(back) - rms(tone)) < 0.01 * rms(tone))
+        t("history: nothing pending is left", History.recover() == 0)
+        try? FileManager.default.removeItem(at: hdir)
+    }
+    try? FileManager.default.removeItem(at: tmpWav)
     print(failed == 0 ? "selftest: all passed" : "selftest: \(failed) FAILED")
     exit(failed == 0 ? 0 : 1)
 }
@@ -1647,6 +1715,62 @@ if CommandLine.arguments.contains("--duck-test") {
     exit(0)
 }
 
+// v81 THE TAKE IS SAFE, tested without the app: `VOX_HISTORY_DIR=<folder> --take-safety <audio> <seconds>` puts the file into
+// that test History as a take does (pending entry + audio), prints the id, waits (kill it here), then writes the words;
+// `VOX_HISTORY_DIR=<folder> --history-recover` is what the next start does with a take left pending. Never his own History.
+if let i = CommandLine.arguments.firstIndex(of: "--take-safety") {
+    let a = CommandLine.arguments
+    guard ProcessInfo.processInfo.environment["VOX_HISTORY_DIR"] != nil, i + 2 < a.count, let secs = Double(a[i + 2]),
+          FileManager.default.fileExists(atPath: a[i + 1]) else {
+        FileHandle.standardError.write(Data("--take-safety <audio file> <seconds>, with VOX_HISTORY_DIR set to a test folder. Nothing was started.\n".utf8)); exit(2)
+    }
+    let k = History.begin(take: URL(fileURLWithPath: a[i + 1]), hear: "test", lang: "en", move: false)
+    print("pending:", k.id, "audio:", FileManager.default.fileExists(atPath: k.audio.path) ? "saved" : "MISSING"); fflush(stdout)
+    Thread.sleep(forTimeInterval: secs)
+    History.complete(k.id, audio: k.audio, Version(at: Date(), hear: "test", style: "none", lang: "en", heard: "test words", text: "test words"))
+    Thread.sleep(forTimeInterval: 1.5)                       // the lossless copy is made in the background
+    print("completed:", k.id, "audio:", History.hasAudio(k.id) ? History.audio(k.id).lastPathComponent : "MISSING")
+    exit(0)
+}
+if CommandLine.arguments.contains("--history-recover") {
+    guard ProcessInfo.processInfo.environment["VOX_HISTORY_DIR"] != nil else {
+        FileHandle.standardError.write(Data("--history-recover needs VOX_HISTORY_DIR set to a test folder. Nothing was started.\n".utf8)); exit(2)
+    }
+    print("recovered:", History.recover())
+    for e in History.all() { print(e.id, "|", e.latest.style, "|", e.latest.landed ?? "-", "|", History.hasAudio(e.id) ? "audio " + History.audio(e.id).lastPathComponent : "NO AUDIO") }
+    exit(0)
+}
+
+// v81 NOTHING BUT A PLAIN START BECOMES THE APP. Every command-line option above ends with exit; one that arrives here was
+// misspelled or had wrong values (the case of 15.12.2026). It prints that and exits; it never starts a second app.
+do {
+    let appOptions: Set<String> = ["--take", "--crash-test", "--hovercard-shot"]         // options of a (test) start of the app itself
+    let options = CommandLine.arguments.dropFirst().filter { $0.hasPrefix("--") }
+    if let bad = options.first(where: { !appOptions.contains($0) }) {
+        FileHandle.standardError.write(Data("\(bad): not an option of \(APP_NAME), or its values are wrong or missing. Nothing was started.\n".utf8))
+        exit(2)
+    }
+    // ONE COPY: a second start never takes over from the running app. A copy that is on its way out (an update, a quit) gets
+    // a moment to leave; a running one is brought forward (its blob shows, as a click on the star does) and this start ends.
+    let me = ProcessInfo.processInfo.processIdentifier
+    func others() -> [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.mantra.voicetotext")
+            .filter { $0.processIdentifier != me && !$0.isTerminated && $0.isFinishedLaunching }
+    }
+    var waited = 0.0
+    while !others().isEmpty && waited < 2.0 { Thread.sleep(forTimeInterval: 0.2); waited += 0.2 }
+    if let first = others().first {
+        appendLog("second start refused: \(APP_NAME) is already running (pid \(first.processIdentifier)); it stays, this start ends")
+        if options.isEmpty {
+            if let u = first.bundleURL { NSWorkspace.shared.open(u) }                    // a reopen for the running copy: its blob comes forward
+            exit(0)
+        }
+        FileHandle.standardError.write(Data("\(APP_NAME) is already running (pid \(first.processIdentifier)); a test start (\(options.joined(separator: " "))) would take F1 from it. Nothing was started.\n".utf8))
+        exit(3)
+    }
+}
+RouteStats.live = true           // v81: the route times of real takes are kept (a command-line test never writes them)
+History.recover()                // v81: a take the last run did not finish waits in History with its audio
 Slot.migrate()                   // v42: engine, correction and styling per language, once
 Merge.once()                     // v3: Transcribe Voice to Text RT's settings, keys and history, once
 Crash.install()

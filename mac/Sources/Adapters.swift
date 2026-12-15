@@ -54,13 +54,14 @@ enum Adapters {
     }
 
     // MARK: Groq (OpenAI-compatible Whisper); the one key of this job, the ring moves to the next on a quota or refusal
-    static func groq(model: String, _ wav: Data, lang: String) -> Result<String, EngineError> {
+    static func groq(model: String, _ wav: Data, lang: String, clip: Clip? = nil) -> Result<String, EngineError> {
+        let up = clip ?? .wav(wav)                                  // v81: the small copy (Opus or AAC) when there is one
         Ring.run(.groq) { key -> Ring.Outcome<String> in
             var m = Multipart()
             m.field("model", model); m.field("response_format", "json"); m.field("temperature", "0")
             if lang != "auto" { m.field("language", lang) }
             let n = nameList(); if !n.isEmpty { m.field("prompt", n) }
-            m.file("file", filename: "clip.wav", mime: "audio/wav", data: wav)
+            m.file("file", filename: "clip." + up.ext, mime: up.mime, data: up.data)
             let r = request("https://api.groq.com/openai/v1/audio/transcriptions", headers: ["Authorization": "Bearer " + key, "Content-Type": m.contentType, "User-Agent": "curl/8"], body: m.finish())
             return .from(call(r)) { json($0)["text"] as? String }
         }

@@ -201,8 +201,10 @@ enum Audio {
               let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)) else { return false }
         do { try f.read(into: buf) } catch { return false }
         try? FileManager.default.removeItem(at: dst)
+        // v81: 24 bits said (the recording is 24-bit; without the hint the float buffer made a 32-bit file that hardly
+        // shrank: 513 MB per hour of speech measured 15.12.2026). Still lossless for what the microphone gave.
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatAppleLossless, AVSampleRateKey: f.processingFormat.sampleRate,
-                                       AVNumberOfChannelsKey: f.processingFormat.channelCount]
+                                       AVNumberOfChannelsKey: f.processingFormat.channelCount, AVEncoderBitDepthHintKey: 24]
         guard let w = try? AVAudioFile(forWriting: dst, settings: settings, commonFormat: f.processingFormat.commonFormat,
                                        interleaved: f.processingFormat.isInterleaved) else { return false }
         do { try w.write(from: buf) } catch { return false }

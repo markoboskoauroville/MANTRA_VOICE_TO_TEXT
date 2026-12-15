@@ -21,11 +21,88 @@ struct Entry: Codable {
 }
 
 enum History {
-    static let folder = Keys.folder.appendingPathComponent("history")
+    /// (VOX_HISTORY_DIR: a test's own folder, so a test never writes into his History)
+    static let folder: URL = getenv("VOX_HISTORY_DIR").map { URL(fileURLWithPath: String(cString: $0)) }
+        ?? Keys.folder.appendingPathComponent("history")
     static let audioDays: TimeInterval = 86400
 
-    static func audio(_ id: String) -> URL { folder.appendingPathComponent(id).appendingPathComponent("take.caf") }
+    /// the take's audio: the Apple Lossless copy, or (v81) the recording itself while the take is being written down, or when
+    /// the copy could not be made
+    static func audio(_ id: String) -> URL {
+        let dir = folder.appendingPathComponent(id), caf = dir.appendingPathComponent("take.caf")
+        if FileManager.default.fileExists(atPath: caf.path) { return caf }
+        return raw(id) ?? caf
+    }
+    /// the recording as it was made (take.aiff; a test's file keeps its own extension), while it is still there
+    static func raw(_ id: String) -> URL? {
+        let dir = folder.appendingPathComponent(id)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        return names.first { $0.hasPrefix("take.") && $0 != "take.caf" }.map { dir.appendingPathComponent($0) }
+    }
     static func hasAudio(_ id: String) -> Bool { FileManager.default.fileExists(atPath: audio(id).path) }
+    static let pendingStyle = "pending: being written down"
+
+    // v81 (15.12.2026) NEVER LOSE A TAKE: until v80 the audio lived in ONE temporary file (the next take deleted it) and came
+    // into History only after the engine had answered; a crash, a quit or an Esc at the wrong moment lost it, and a new take
+    // started meanwhile could put its own audio under the old words. Now the recording is MOVED into its own History folder
+    // the moment the take ends, with an entry marked pending; the words are written into that entry when they arrive.
+    // An entry still pending at the next start is a take the app did not finish: it is marked failed and waits with its
+    // audio for Re-transcribe.
+
+    /// the take enters History at once: its folder, its audio (moved; copied when `move` is false, a test's own file), a
+    /// pending entry. Returns the entry's id and where the audio is now (the old place when neither worked).
+    static func begin(take: URL, hear: String, lang: String, move: Bool, at: Date = Date()) -> (id: String, audio: URL) {
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+        let id = f.string(from: at) + "-" + String(UUID().uuidString.prefix(4))
+        let ext = take.pathExtension.isEmpty || take.pathExtension == "caf" ? "aiff" : take.pathExtension
+        let dir = folder.appendingPathComponent(id), raw = dir.appendingPathComponent("take." + ext), fm = FileManager.default
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var here = take
+        if move, (try? fm.moveItem(at: take, to: raw)) != nil { here = raw }
+        else if (try? fm.copyItem(at: take, to: raw)) != nil { here = raw; if move { try? fm.removeItem(at: take) } }
+        save(Entry(id: id, versions: [Version(at: at, hear: hear, style: pendingStyle, lang: lang, heard: "", text: "")]))
+        return (id, here)
+    }
+
+    /// the words arrived (or the take failed, was cancelled): the pending version becomes the take; the recording becomes
+    /// the Apple Lossless copy (the recording itself stays when that copy cannot be made)
+    @discardableResult
+    static func complete(_ id: String, audio from: URL, _ v: Version) -> Entry {
+        try? FileManager.default.createDirectory(at: folder.appendingPathComponent(id), withIntermediateDirectories: true)
+        var e = Entry(id: id, versions: [v])
+        // a version made meanwhile from the same audio (Re-transcribe on the pending row) is kept behind the take
+        if let d = try? Data(contentsOf: folder.appendingPathComponent(id).appendingPathComponent("entry.json")),
+           let old = try? coder().1.decode(Entry.self, from: d), old.versions.count > 1 { e.versions += old.versions.dropFirst() }
+        save(e)
+        let dir = folder.appendingPathComponent(id), caf = dir.appendingPathComponent("take.caf")
+        let inside = from.deletingLastPathComponent().standardizedFileURL.path == dir.standardizedFileURL.path
+        DispatchQueue.global(qos: .utility).async {
+            guard FileManager.default.fileExists(atPath: from.path), !FileManager.default.fileExists(atPath: caf.path) else { return }
+            let tmp = dir.appendingPathComponent("copy-in-work.caf")
+            if Audio.archive(from, to: tmp), (try? FileManager.default.moveItem(at: tmp, to: caf)) != nil {
+                if inside { try? FileManager.default.removeItem(at: from) }       // the recording goes only when the copy is whole
+            } else {
+                try? FileManager.default.removeItem(at: tmp)                      // never half a copy beside the recording
+                if !inside { try? FileManager.default.copyItem(at: from, to: dir.appendingPathComponent("take." + (from.pathExtension.isEmpty ? "aiff" : from.pathExtension))) }
+            }
+        }
+        return e
+    }
+
+    /// at the start of the app: takes the last run did not finish. They are marked failed (with their audio, for Re-transcribe).
+    @discardableResult
+    static func recover() -> Int {
+        var n = 0
+        for e in all() where e.versions.count == 1 && e.versions[0].style == pendingStyle {
+            let v = e.versions[0]
+            var done = Version(at: v.at, hear: v.hear, style: "failed: the app stopped before the words arrived; the audio is here, Re-transcribe", lang: v.lang, heard: "", text: "")
+            done.landed = "failed"
+            save(Entry(id: e.id, versions: [done]))
+            n += 1
+        }
+        if n > 0 { appendLog("history: \(n) take(s) of the last run had no words yet: kept with their audio for Re-transcribe") }
+        return n
+    }
 
     static func coder() -> (JSONEncoder, JSONDecoder) {
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = .prettyPrinted
@@ -71,6 +148,7 @@ enum History {
     static func purge() {
         for e in all() where Date().timeIntervalSince(e.versions.first!.at) > audioDays && hasAudio(e.id) {
             try? FileManager.default.removeItem(at: audio(e.id))
+            if let r = raw(e.id) { try? FileManager.default.removeItem(at: r) }
         }
     }
 

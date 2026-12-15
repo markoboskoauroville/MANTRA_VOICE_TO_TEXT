@@ -619,7 +619,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         }
         qCorrect.toolTip = "Auto correct after each take, by this Claude (Anthropic), as the TEXT mode on the blob says"
         qStyleModel.toolTip = "The STYLE button on the blob: this Claude first (Opus by default), then Groq if it does not answer"
-        qFrankfurt.toolTip = "The cloud engines are called from the relay in Frankfurt (direct is the fallback)"
+        qFrankfurt.toolTip = "On: the cloud engines go through the relay in Frankfurt or direct, whichever was faster lately; the other starts when the first is late. Off: always direct"
         qDetail.font = .systemFont(ofSize: 11); qDetail.textColor = Host.muted; qDetail.lineBreakMode = .byTruncatingTail
         qDetail.setAccessibilityIdentifier("quickModels")
         // v34 (Marko, 16.11.2026: "the switch, macOS switch must become before the title"): switch first, then its word.
