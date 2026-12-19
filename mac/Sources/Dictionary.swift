@@ -142,7 +142,7 @@ enum PersonalDictionary {
         let toks = tokens(text)
         for w in list {
             for h in w.heard {
-                let parts = tokens(h).map { fold($0) }
+                let parts = tokens(h).map { fold($0.text) }
                 guard !parts.isEmpty, !w.written.isEmpty, parts.count <= toks.count else { continue }
                 for i in 0...(toks.count - parts.count) {
                     var ok = true
