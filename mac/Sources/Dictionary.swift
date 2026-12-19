@@ -247,6 +247,44 @@ enum PersonalDictionary {
                 k += best.after + 1
             } else { k += 1 }
         }
+        // v84: an address heard WITHOUT the at sign ("Jana.Novak.Exampl.Community": the engine wrote the at as a dot, or he said nothing there):
+        // a run of words that starts like a listed local part and ends like its domain, all letters compared without the dots
+        func inEdit(_ r: Range<String.Index>) -> Bool { edits.contains { $0.range.overlaps(r) } }
+        for k in 0..<chunks.count {
+            let first = core(chunks[k])
+            guard !inEdit(first.range), first.text.contains(where: { $0.isLetter }) else { continue }
+            var best: (cost: Int, a: Int, entry: DictEmail)? = nil
+            for a in 0...5 where k + a < chunks.count {
+                var raw = ""
+                var broken = false
+                for n in k...(k + a) {
+                    let c: (text: String, range: Range<String.Index>) = n == k || n == k + a ? core(chunks[n]) : chunks[n]
+                    if n < k + a, let l = c.text.last, ",;:!?".contains(l) { broken = true; break }
+                    if inEdit(c.range) { broken = true; break }
+                    raw += spoken(c.text)
+                }
+                if broken { break }
+                let run = fold(raw).filter { isLetter($0) }
+                for (e, addr) in known {
+                    let pa = addr.split(separator: "@", maxSplits: 1).map(String.init)
+                    guard pa.count == 2 else { continue }
+                    let lp = fold(pa[0]).filter { isLetter($0) }, dm = fold(pa[1]).filter { isLetter($0) }
+                    guard lp.count >= 5, run.count > lp.count + 2 else { continue }
+                    let head = String(run.prefix(lp.count)), rest = String(run.dropFirst(lp.count))
+                    let dl = distance(head, lp), dd = distance(rest, dm)
+                    guard dl <= 1, dd <= max(3, dm.count / 3), rest.count >= 4 else { continue }
+                    let cost = dl * 2 + dd
+                    if let cur = best, !(cost < cur.cost || (cost == cur.cost && a > cur.a)) { continue }
+                    best = (cost, a, e)
+                }
+            }
+            if let best {
+                let lo = core(chunks[k]).range.lowerBound, hi = core(chunks[k + best.a]).range.upperBound
+                let was = String(text[lo..<hi])
+                if was != best.entry.address { changes.append(DictChange(kind: .email, from: was, to: best.entry.address, entry: best.entry.id)) }
+                edits.append((lo..<hi, park(best.entry.address)))
+            }
+        }
         return splice(text, edits)
     }
 
@@ -448,6 +486,9 @@ extension PersonalDictionary {
 
         // the whole walk and the store
         let once = ap("send it to jana dot novak at mailbox dot com about the five icon")
+        t("email: the at sign heard as a dot", ap("write to Jana.Novak.Exampl.Community now") == "write to jana.novak@example.community now")
+        t("email: spoken without at, spaced", ap("jana novak example community please") == "jana.novak@example.community please")
+        t("email: a sentence with a similar word is not an address", ap("Jana Novak wrote a community post") == "Jana Novak wrote a community post")
         t("walk: address and word in one take", once == "send it to jana.novak@mailbox.com about the favicon")
         t("walk: a second pass changes nothing", ap(once) == once)
         let ch = apply("the five icon", d).changes

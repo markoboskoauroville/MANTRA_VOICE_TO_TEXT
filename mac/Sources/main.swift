@@ -774,6 +774,12 @@ final class Stripe: NSObject {
                     self.settleIdle()
                     return
                 }
+                if DictionaryWindow.shared.takesDictation {       // v84: dictated into the Dictionary window's Try it box
+                    DictionaryWindow.shared.received(heard: words)
+                    History.mark(entry.id, landed: "Dictionary window")
+                    self.settleIdle()
+                    return
+                }
                 Typer.insert(final) { landing in
                     History.mark(entry.id, landed: landing == .typed ? "typed" : landing == .pasted ? "pasted" : "did not land")
                     if self.settings?.window.isVisible == true { self.settings?.history.reload() }
