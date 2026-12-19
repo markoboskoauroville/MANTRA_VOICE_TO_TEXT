@@ -1461,6 +1461,7 @@ if CommandLine.arguments.contains("--selftest") {
         t("history: nothing pending is left", History.recover() == 0)
         try? FileManager.default.removeItem(at: hdir)
     }
+    for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
     try? FileManager.default.removeItem(at: tmpWav)
     print(failed == 0 ? "selftest: all passed" : "selftest: \(failed) FAILED")
     exit(failed == 0 ? 0 : 1)

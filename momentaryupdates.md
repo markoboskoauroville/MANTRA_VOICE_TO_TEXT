@@ -481,3 +481,11 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > (Marko decided, relayed:) Vasyl's videos first, everything else waits for the next credit week.
 
 - VOX parked 15.12.2026: v80 stays installed and running.
+
+## 19.12.2026
+
+> It needs to have in menu one item called dictionary. Inside the dictionary I have dictionary of my words so they are corrected automatically if something is misspelled. And also the same menu has two tabs. Words and emails, and when I type my emails there, and if I'm dictating my emails, first is checked is something similar what I dictated in that list, and then the right email is written there. And the third tab is names, first name, last name, and then I'm going to type different names, and then the correct spelling will be always executed.
+
+> fill up Vox2Text with my emails, any emails you know about me with marko.bosko@ at the beginning, and any other of my emails you have in your history, just type it there. Easy.
+
+- **Status:** v82 part 1 (Dictionary.swift: the three rules, JSON store, tests) pushed; the window (V2) and the install with his voice (V3) follow.

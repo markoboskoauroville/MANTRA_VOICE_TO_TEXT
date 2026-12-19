@@ -733,12 +733,13 @@ enum Fix {
 
     /// after it: his names, spoken times, the spelling table, his learned corrections, then the open chat's name
     static func after(_ text: String, lang: String, chat: String? = nil) -> String {
-        guard on else { return text }
+        guard on else { return PersonalDictionary.applyStored(text) }
         var body = SpokenTime.apply(OwnNames.apply(Cyrillic.toLatin(text)))
         body = Shared.table.apply(body)
         body = CorrectionRules.apply(body, Shared.rules, lang)
         if let chat, !chat.isEmpty { body = NameFix.apply(body, contact: chat, lang: lang) }
-        return body
+        // v82: his own dictionary (Words, Emails, Names) last, so what he wrote there always wins
+        return PersonalDictionary.applyStored(body)
     }
 
     /// what the take was changed by, for the log (never the whole text twice)
