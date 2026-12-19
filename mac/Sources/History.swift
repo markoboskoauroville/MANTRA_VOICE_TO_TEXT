@@ -177,6 +177,9 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     var onChange: () -> Void = {}              // v48: a choice made here is the global one: the menu bar, pill and Settings follow
     private var painting = false
     let retranscribe = NSButton(title: "Re-transcribe", target: nil, action: nil)
+    // v83: the dictionary's changes in the take shown: undo one (turns its entry off), or add the selected words to the dictionary
+    let dictMenu = NSPopUpButton(frame: .zero, pullsDown: true)
+    var shownChanges: [DictChange] = []
     let status = NSTextField(labelWithString: "")
     let files = FilePanel()                    // v15: Transcribe a file…
     var everything: [Entry] = []
@@ -197,7 +200,10 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         count.font = .systemFont(ofSize: 11)
         let clean = NSButton(title: "Clean", target: self, action: #selector(cleanAll))
         clean.toolTip = "Delete every transcription and its audio"
-        let top = NSStackView(views: [search, count, clean])
+        dictMenu.setAccessibilityIdentifier("history-dictionary")
+        dictMenu.toolTip = "Undo a dictionary correction of this take, or add the words you selected to the dictionary"
+        paintDictMenu()
+        let top = NSStackView(views: [search, count, dictMenu, clean])
         top.orientation = .horizontal
         top.spacing = 8
 
@@ -474,18 +480,73 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     func showSelected() {
         guard let e = selected else {
             detail.string = everything.isEmpty ? "No transcriptions yet." : "Nothing matches the search."
-            retranscribe.isEnabled = false; status.stringValue = ""; return
+            retranscribe.isEnabled = false; status.stringValue = ""; shownChanges = []; paintDictMenu(); return
         }
         let f = DateFormatter(); f.dateFormat = "d.M.yyyy HH:mm:ss"
         detail.string = e.versions.enumerated().map { i, v in
-            "\(i == 0 ? "THE TAKE" : "VERSION \(i + 1)") · \(f.string(from: v.at)) · \(v.lang.uppercased()) · \(Stats.decorate(hear: v.hear)) · \(v.style)\(v.landed.map { " · " + $0 } ?? "")\n\n\(v.text)\n\nheard: \(v.heard)"
+            "\(i == 0 ? "THE TAKE" : "VERSION \(i + 1)") · \(f.string(from: v.at)) · \(v.lang.uppercased()) · \(Stats.decorate(hear: v.hear)) · \(v.style)\(v.landed.map { " · " + $0 } ?? "")\n\nORIGINAL (heard): \(v.heard)\n\nCORRECTED (typed): \(v.text)\(dictionaryLine(v))"
         }.joined(separator: "\n\n────────\n\n")
+        shownChanges = e.versions.isEmpty ? [] : PersonalDictionary.apply(e.latest.heard, PersonalDictionary.load()).changes
+        paintDictMenu()
         retranscribe.isEnabled = History.hasAudio(e.id)
         status.stringValue = History.hasAudio(e.id) ? "The audio is kept until \(f.string(from: e.versions.first!.at.addingTimeInterval(History.audioDays)))." : "The audio is gone (kept one day); the words stay."
         // v48: the take's language picks the slot; the controls then show that language's GLOBAL choices
         let sl = ["en", "hr", "auto"].contains(e.latest.lang) ? e.latest.lang : "auto"
         if let i = hearLang.itemArray.firstIndex(where: { $0.representedObject as? String == sl }) { hearLang.selectItem(at: i) }
         paintSlot()
+    }
+
+    /// what Marko's dictionary does to the words as heard (the dictionary now, not as it was on the day of the take)
+    func dictionaryLine(_ v: Version) -> String {
+        guard !v.heard.isEmpty else { return "" }
+        let c = PersonalDictionary.apply(v.heard, PersonalDictionary.load()).changes
+        return c.isEmpty ? "" : "\n\nDICTIONARY: " + c.map { "\($0.from) → \($0.to)" }.joined(separator: ", ")
+    }
+    func paintDictMenu() {
+        dictMenu.removeAllItems()
+        dictMenu.addItem(withTitle: "Dictionary")
+        for (i, c) in shownChanges.enumerated() {
+            let m = NSMenuItem(title: "Undo: \(c.from) → \(c.to)", action: #selector(undoChange(_:)), keyEquivalent: ""); m.target = self; m.tag = i
+            m.toolTip = "Turns the dictionary entry that did this off"
+            dictMenu.menu?.addItem(m)
+        }
+        let a = NSMenuItem(title: "Add the selected words to the dictionary…", action: #selector(addSelectedWords), keyEquivalent: ""); a.target = self
+        dictMenu.menu?.addItem(a)
+    }
+    @objc func undoChange(_ m: NSMenuItem) {
+        guard shownChanges.indices.contains(m.tag) else { return }
+        let c = shownChanges[m.tag]
+        var d = PersonalDictionary.load()
+        switch c.kind {
+        case .word: if let i = d.words.firstIndex(where: { $0.id == c.entry }) { d.words[i].on = false }
+        case .email: if let i = d.emails.firstIndex(where: { $0.id == c.entry }) { d.emails[i].on = false }
+        case .name: if let i = d.names.firstIndex(where: { $0.id == c.entry }) { d.names[i].on = false }
+        }
+        PersonalDictionary.save(d)
+        appendLog("history: undid dictionary correction \(c.from) → \(c.to)")
+        status.stringValue = "Turned off: \(c.from) → \(c.to). It is in the Dictionary window, switch it on again there."
+        showSelected()
+    }
+    @objc func addSelectedWords() {
+        let r = detail.selectedRange()
+        let picked = r.length > 0 ? (detail.string as NSString).substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let alert = NSAlert()
+        alert.messageText = "Add to the dictionary"
+        alert.informativeText = "What the engine heard, and how it must be written."
+        let heard = NSTextField(frame: NSRect(x: 0, y: 30, width: 320, height: 24)); heard.stringValue = picked; heard.placeholderString = "Heard"
+        let written = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24)); written.placeholderString = "Written as"
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 56)); box.addSubview(heard); box.addSubview(written)
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Add"); alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let h = heard.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), w = written.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !h.isEmpty, !w.isEmpty else { status.stringValue = "Both fields are needed: nothing added."; return }
+        var d = PersonalDictionary.load()
+        d.words.append(DictWord(heard: [h], written: w))
+        PersonalDictionary.save(d)
+        appendLog("history: added to the dictionary \(h) → \(w)")
+        status.stringValue = "Added: \(h) → \(w). The next take uses it."
+        showSelected()
     }
 
     // TTT Mini's re-transcribe: the same audio, another ear or language, another style; the result is a new version.

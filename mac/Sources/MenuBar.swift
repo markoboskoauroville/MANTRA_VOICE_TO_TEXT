@@ -78,7 +78,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             let m = NSMenuItem(title: title, action: sel, keyEquivalent: ""); m.target = self; m.tag = tag; menu.addItem(m)
         }
         menu.addItem(.separator())
-        for (title, sel) in [("Show the blob", #selector(showBlob)), ("Settings…", #selector(settings))] {
+        for (title, sel) in [("Dictionary…", #selector(dictionary)), ("Show the blob", #selector(showBlob)), ("Settings…", #selector(settings))] {
             let m = NSMenuItem(title: title, action: sel, keyEquivalent: ""); m.target = self; menu.addItem(m)
         }
         menu.addItem(.separator())
@@ -188,6 +188,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func toggleSuggestions() { TypingSuggest.on.toggle(); appendLog("menu: typing suggestions \(TypingSuggest.on ? "on" : "off")") }
     @objc func copyUnlanded() { stripe.copyLast() }
     @objc func settings() { stripe.openSettingsTab() }
+    @objc func dictionary() { DictionaryWindow.shared.show() }          // v83: Words | Emails | Names
     @objc func history() { stripe.openHistory() }
     @objc func quit() {
         if stripe.recorder.recording || stripe.busy { return }       // never while a take is open (as OFF)

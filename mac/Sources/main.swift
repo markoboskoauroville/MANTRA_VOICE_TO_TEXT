@@ -1462,6 +1462,13 @@ if CommandLine.arguments.contains("--selftest") {
         try? FileManager.default.removeItem(at: hdir)
     }
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
+    // v83: the window's pure parts (no window is made here) and the History undo (an entry switched off stops correcting)
+    t("dictionary window: three tabs, the first column is the switch", DictionaryWindow.Kind.allCases.count == 3 && DictionaryWindow.Kind.allCases.allSatisfy { $0.columns.first?.0 == "on" })
+    t("dictionary window: a row that is gone gives nil, not a crash", [1, 2][safe: 5] == nil && [1, 2][safe: 1] == 2)
+    var undoD = DictionaryData(words: [DictWord(heard: ["five icon"], written: "favicon")])
+    t("history undo: the entry corrects while on", PersonalDictionary.apply("add the five icon", undoD).text == "add the favicon")
+    undoD.words[0].on = false
+    t("history undo: switched off, the text stays as heard", PersonalDictionary.apply("add the five icon", undoD).text == "add the five icon")
     try? FileManager.default.removeItem(at: tmpWav)
     print(failed == 0 ? "selftest: all passed" : "selftest: \(failed) FAILED")
     exit(failed == 0 ? 0 : 1)
