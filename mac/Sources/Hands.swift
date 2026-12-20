@@ -80,6 +80,7 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
         session = s; output = out; deviceName = dev.localizedName
         started = Date(); accumulated = 0; paused = false
         TakeMark.set(true)
+        Chunker.shared.begin(HearEngine.current)            // v86: cut at pauses
         return true
     }
 
@@ -88,6 +89,7 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
         o.pauseRecording()
         accumulated += Date().timeIntervalSince(started ?? Date())
         started = nil; paused = true
+        Chunker.shared.setPaused(true)
         TakeMark.set(false)          // paused is not talking: the voice may speak (Marko, 31.10.2026)
         Duck.up()                    // paused is not listening: the speakers back
     }
@@ -96,6 +98,7 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
         guard let o = output, paused else { return }
         o.resumeRecording()
         started = Date(); paused = false
+        Chunker.shared.setPaused(false)
         TakeMark.set(true)
         Duck.down()
     }

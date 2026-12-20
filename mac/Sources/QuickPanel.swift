@@ -234,6 +234,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             p.giveBackKeys()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { stripe.runCorrection(kind, whole: true) }
         case "fix_undo":
+            if Correct.working { return "a fix is still running" }
             guard Correct.last != nil else { return "nothing to undo" }
             fixKind = nil; fixLine = ""; fixOK = nil
             p.giveBackKeys()
@@ -248,6 +249,15 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                 Typer.insert(text) { l in if l == .nowhere { stripe.notLanded("did not land") } }
                 appendLog("panel: typed again from History (\(text.count) characters)")
             }
+        case "cut": Chunker.on.toggle(); appendLog("panel: cut at pauses \(Chunker.on ? "on" : "off")")
+        case "cut_seconds":
+            guard let n = Double(v), n >= 1, n <= 5 else { return "the pause is 1 to 5 seconds" }
+            Chunker.pauseSeconds = n; appendLog("panel: cut at pauses of \(n) s")
+        case "retry_history":
+            guard History.hasAudio(v) else { return "that dictation has no audio any more (audio is kept one day)" }
+            if stripe.recorder.recording || stripe.busy { return "finish the dictation first" }
+            p.close()
+            retry(v)
         case "lang":
             guard HearEngine.langs.contains(v) else { return "language is en, hr or auto" }
             HearEngine.setLang(v); changed()
@@ -271,6 +281,35 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         default: return "unknown action \(a)"
         }
         return nil
+    }
+
+    /// v86: a dictation that was not written down (offline): its audio again through the engine chosen now; the text goes into
+    /// History as a new version and is typed at the cursor of the app in front
+    static func retry(_ id: String) {
+        let lang = (recentLang[id] ?? HearEngine.current.lang)
+        let h = HearEngine(id: Slot.engine(lang), lang: lang)
+        stripe.say("writing down the dictation of \(recentTime[id] ?? "earlier") again…", Ink.amber)
+        if frontPid != 0, let app = NSRunningApplication(processIdentifier: frontPid) { app.activate(options: []) }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = Hear.run(h, wav: History.audio(id))
+            DispatchQueue.main.async {
+                switch r {
+                case .failure(let e): stripe.say("still not written down: " + e.message, Ink.red); appendLog("panel: retry \(id) failed: \(e.message)")
+                case .success(let t):
+                    let text = Fix.after(t, lang: lang, chat: nil)
+                    if let d = try? Data(contentsOf: History.folder.appendingPathComponent(id).appendingPathComponent("entry.json")),
+                       var e = try? History.coder().1.decode(Entry.self, from: d) {
+                        var v = Version(at: Date(), hear: h.title, style: "retried from the panel", lang: lang, heard: t, text: text)
+                        v.landed = "typed (retry)"
+                        e.versions.append(v); History.save(e)
+                    }
+                    stripe.lastText = text
+                    Typer.insert(text) { l in if l == .nowhere { stripe.notLanded("did not land") } }
+                    appendLog("panel: retry \(id) written down (\(text.count) characters) and typed")
+                    refreshHistory()
+                }
+            }
+        }
     }
 
     // MARK: the two switches = the text mode and the correction model of every language slot (global, Marko: "These are the global switches")
@@ -332,6 +371,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         o["mic"] = ["name": cur?.name ?? "—", "list": mics] as [String: Any]
         o["stats"] = stats; o["open"] = shared.isOpen
         o["front"] = ["app": frontApp ?? "", "pid": Int(frontPid)] as [String: Any]
+        o["cut"] = Chunker.on; o["cut_seconds"] = Chunker.pauseSeconds; o["chunks"] = r.recording ? Chunker.shared.cuts : 0
         return o
     }
 
@@ -339,6 +379,8 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     static var recent: [[String: Any]] = []
     static var recentText: [String: String] = [:]
+    static var recentLang: [String: String] = [:]
+    static var recentTime: [String: String] = [:]
     static var recentStats: [String: Any] = [:]
     private static var historyAt = Date.distantPast
     private static var historyBusy = false
@@ -352,6 +394,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             let (list, texts, stats) = readHistory()
             DispatchQueue.main.async {
                 recent = list; recentText = texts; recentStats = stats
+                for r in list { if let id = r["id"] as? String { recentLang[id] = r["lang"] as? String; recentTime[id] = r["time"] as? String } }
                 historyAt = Date(); historyBusy = false
                 shared.lastState = ""; shared.push()
             }
@@ -383,13 +426,15 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             let landed = (v.landed ?? "").lowercased()
             var tag = v.lang.uppercased()
             if failed { tag = v.style.hasPrefix("failed") ? "failed" : "no text" }
+            else if e.latest.style.hasPrefix("failed") { tag = "partial" }
             else if landed.contains("did not") { tag = "not landed" }
             else if landed.hasPrefix("pasted") { tag = "pasted" }
             else if landed.hasPrefix("typed") { tag = "typed" }
             else if landed.hasPrefix("cancel") { tag = "cancelled" }
             let why: String = v.style.hasPrefix("failed: ") ? String(v.style.dropFirst(8)) : "nothing heard"
             let shown: String = failed ? "(" + why + ")" : firstWords(text)
-            let row: [String: Any] = ["id": id, "time": tf.string(from: v.at), "words": shown, "tag": tag, "failed": failed]
+            let canRetry = e.latest.style.hasPrefix("failed") && History.hasAudio(id)
+            let row: [String: Any] = ["id": id, "time": tf.string(from: v.at), "words": shown, "tag": tag, "failed": failed, "retry": canRetry, "lang": v.lang]
             list.append(row)
             if !failed { texts[id] = text }
         }
@@ -478,7 +523,7 @@ enum DebugDoor {
     final class Box<T> { var v: T? }
     static let busy: [String: Any] = ["error": "main thread busy over 3 s"]
     static let routes = ["GET /debug", "GET /debug/state", "POST /debug/do {\"action\", \"value\"?}", "GET /debug/shot?out=/path.png[&example=idle|recording]", "GET /debug/log?lines=N"]
-    static let actions = ["open", "close", "toggle", "record", "grammar", "style", "fix_grammar", "fix_style", "fix_undo", "type_history <id>",
+    static let actions = ["open", "close", "toggle", "record", "grammar", "style", "cut", "cut_seconds <1-5>", "retry_history <id>", "fix_grammar", "fix_style", "fix_undo", "type_history <id>",
                           "lang <en|hr|auto>", "engine <id>", "mic <uid>", "suggestions", "copy_unlanded", "dictionary", "history", "settings", "blob", "update", "quit"]
 
     static func route(_ method: String, _ path: String, _ body: Data, query: String) -> (Int, [String: Any]) {

@@ -162,6 +162,7 @@ final class MicBands: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         let n = Int(list.mBuffers.mDataByteSize) / 4 / (interleaved ? ch : 1)
         let p = data.assumingMemoryBound(to: Float.self)
         for i in 0..<n { ring.append(p[interleaved ? i * ch : i]) }
+        Chunker.shared.feed(p, count: n, stride: interleaved ? ch : 1, rate: asbd.mSampleRate)      // v86: cut at pauses
         if ring.count > MicBands.N { ring.removeFirst(ring.count - MicBands.N) }      // once a buffer, not once a sample
         filled = min(filled + n, MicBands.N)
         latestFrom(rate: asbd.mSampleRate)

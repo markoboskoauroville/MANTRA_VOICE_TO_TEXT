@@ -629,6 +629,7 @@ final class Stripe: NSObject {
 
     func cancel() {
         endListening()
+        Chunker.shared.discard()                          // v86
         recorder.stop { _ in }
         Chime.play(start: false)
         say("thrown away", Ink.dim)
@@ -652,6 +653,7 @@ final class Stripe: NSObject {
         if secs < 0.7 || loudest < -40 {
             // v46: a quiet take of some length still goes in History with its audio (he may have spoken softly)
             let quiet = loudest, hear = HearEngine.current
+            Chunker.shared.discard()                      // v86
             recorder.stop { wav in
                 guard let wav, secs >= 1.5 else { return }
                 let e = History.add(wav: wav, Version(at: Date(), hear: hear.title, style: String(format: "dropped: quiet (%.0f dB)", quiet), lang: hear.lang, heard: "", text: ""))
@@ -700,7 +702,13 @@ final class Stripe: NSObject {
             let chat = Fix.on ? ChatName.read(TextTarget.shared.resolve()) : nil
             ChatName.last = chat
             Learner.settle()
-            let heard = byVoice ? Hear.run(hear, wav: wav).map(VoiceWords.strip) : Hear.run(hear, wav: wav)
+            // v86: cut at pauses: the pieces already written down while he talked, joined in order; a failed piece = the old way
+            let pieces = Chunker.shared.collect()
+            Chain.onStatus = { s in DispatchQueue.main.async { guard mine == self.take, !self.cancelled else { return }; self.say(s, Ink.amber) } }   // (the pieces' queue cleared it)
+            let raw: Result<String, EngineError>
+            if let t = pieces?.text { raw = .success(t); Hear.route = (Hear.route ?? "") + " · \(pieces!.chunks) pieces" } else { raw = Hear.run(hear, wav: wav) }
+            let partial = pieces?.partial ?? ""
+            let heard = byVoice ? raw.map(VoiceWords.strip) : raw
             let tHear = Date().timeIntervalSince(t0)
             guard case .success(let words) = heard, !words.trimmingCharacters(in: .whitespaces).isEmpty else {
                 let why: String = { if case .failure(let e) = heard { return e.message }; return "nothing heard" }()
@@ -709,7 +717,8 @@ final class Stripe: NSObject {
                     // v46 (Marko, 17.11.2026: "All future takes must be written in History."): "nothing heard" too
                     // v81: written before the look at Esc, so a take cancelled while it failed is kept as well
                     let gone = !(mine == self.take && !self.cancelled)
-                    var v = Version(at: Date(), hear: hear.title, style: "failed: " + why, lang: hear.lang, heard: "", text: "")
+                    // v86: the pieces that did arrive are kept as the text (Marko: "if my internet breaks I have everything I dictated so far")
+                    var v = Version(at: Date(), hear: hear.title, style: "failed: " + why + (partial.isEmpty ? "" : " (the text is the pieces that arrived)"), lang: hear.lang, heard: partial, text: partial)
                     v.landed = gone ? "cancelled (Esc), then failed" : "failed"
                     History.complete(kept.id, audio: wav, v)
                     appendLog("failed (\(hear.title)): \(why)")
@@ -1678,6 +1687,16 @@ if let i = CommandLine.arguments.firstIndex(of: "--settings-shot"), i + 1 < Comm
         print("settings page: \(Int(v.bounds.width))×\(Int(v.bounds.height))")
     }
     exit(0)
+}
+
+// --chunk-test <audio> [engine] [en|hr|auto]: v86's cut at pauses measured without a voice (the file is played through the
+// chunker in real time, then the same file is written down whole, the old way); costs two transcriptions of the file
+if let i = CommandLine.arguments.firstIndex(of: "--chunk-test"), i + 1 < CommandLine.arguments.count {
+    let a = CommandLine.arguments
+    let eng = i + 2 < a.count ? a[i + 2] : Slot.engine("en")
+    let lang = i + 3 < a.count ? a[i + 3] : "en"
+    guard Catalog.byId(eng) != nil, HearEngine.langs.contains(lang) else { print("engine ids: " + Catalog.all.map(\.id).joined(separator: ", ")); exit(2) }
+    exit(Chunker.test(URL(fileURLWithPath: a[i + 1]), engine: HearEngine(id: eng, lang: lang)))
 }
 
 // --panel-shot <png> [idle|recording]: v85's quick panel drawn off screen with an example state (never on his screen)
