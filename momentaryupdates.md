@@ -489,3 +489,9 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > fill up Vox2Text with my emails, any emails you know about me with marko.bosko@ at the beginning, and any other of my emails you have in your history, just type it there. Easy.
 
 - **Status:** v82 part 1 (Dictionary.swift: the three rules, JSON store, tests) pushed; the window (V2) and the install with his voice (V3) follow.
+
+## 20.12.2026
+
+> A quick update to my Voice to Text application. On the right mouse button it needs to be reorganized. New feature: when I click on the menu bar on the Voice to Text, I should have the option stop recording, so I can stop recording with the mouse. Second: this option to stop recording and also menu options and statistics at the bottom: everything is one window. I don't need to click two times to change windows. I have a few switches which are global at the top. Make a small web page, not this ugly drop-down menu: a tiny web page viewer as in the Hammerspoon Lua script (the star). Nicely and beautiful settings. So I have stop recording. I have two switches: grammar correction and style correction. It means when the transcription is there it is corrected and then written at the prompt. Of course style correction always includes grammar correction inside. These are the global switches. And then I will have action buttons: we need to name it so I understand it is not a switch, it is an action: if something is already written somewhere, an action which is again grammar correction and style correction but it works with already written text: it selects all, copies to the clipboard, does its magic and pastes it back corrected. And make a nice web view please, tiny web page, for quick settings. Reorganize the whole thing so it is logical and easy to understand, because this application I am using non-stop, every day 24 hours.
+
+- **Status:** started 20.12.2026 (one version: the menu-bar click opens one small web panel).
