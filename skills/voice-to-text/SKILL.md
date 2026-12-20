@@ -1,6 +1,7 @@
 ---
 name: voice-to-text
-description: Voice to Text (Mantra), Marko's Mac dictation app (repo MANTRA_VOICE_TO_TEXT): F1 talk, text typed at the cursor; since v13 the same 13 transcription engines as TTT, numbered key rings, key import by shape, engine panel, History re-transcribe. Use for ANY Voice to Text (Mantra) / Mac dictation app / its engines / its keys task.
+description: "Voice to Text (Mantra) Mac dictation: F1 talk, text typed at cursor, engines"
+triggers: "Voice to Text (Mantra), Marko's Mac dictation app (repo MANTRA_VOICE_TO_TEXT): F1 talk, text typed at the cursor; since v13 the same 13 transcription engines as TTT, numbered key rings, key import by shape, engine panel, History re-transcribe. Use for ANY Voice to Text (Mantra) / Mac dictation app / its engines / its keys task."
 ---
 # Voice to Text (Mantra): TTT's engines on the Mac
 
@@ -146,3 +147,12 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 - Vox records from the default input (the v28 per-app INPUT/OUTPUT choices were cleared once at v72); if the default is a virtual loop (BlackHole after an Ableton recording), `SystemAudio.realInputFallback()` = the previous real input or the MacBook microphone.
 - Talk Mode v20 follows the same default; its "no audio" of 24.11.2026 was BlackHole as default input + an AVAudioEngine device pin lost at a default-output change (takes of pure zeros), not Vox's /hear (which answered fine).
 - Check: `SwitchAudioSource -c -t input|output|system`; Talk Mode's state.json `mic`, `samples_in`, `level_db`, `no_sound`; AX ids `system-input`, `system-output`, `system-undo-input`, `system-undo-output`.
+
+## v85 (20.12.2026): the quick panel replaces the menu-bar menu; the debugging door
+- Marko: "Make a small web page, not this ugly drop-down menu ... everything is one window". A left OR right click on the menu-bar VOX opens ONE panel under it (QuickPanel.swift: non-activating NSPanel + WKWebView, page mac/Resources/panel/panel.html, COPPER kit/mantra.css copied unchanged and inlined at load). No NSMenu any more. Copy mode (take not landed) and suggestion mode still take the first click.
+- Page = the star's Lua page model: the app pushes `draw(state)` every 0.5 s; every control calls `send(a, v)` -> `QuickPanel.perform(a, v)`, the SAME function the door calls.
+- Switches (global, all three language slots): Grammar = textMode `correct`, Style = `style_correct` (locks grammar on); switching one on gives an `off` slot the last correction model (`styleLastOn`). Actions `fix_grammar` / `fix_style` = `Stripe.runCorrection(kind, whole: true)` -> `fixWholeText`: the box captured at panel open, ⌘A, read by AX (else ⌘C, clipboard restored), Correct.process, write back, `Correct.last` for `fix_undo`. Refused: no editable box (browsers count as blind boxes), terminal, over 6000 characters.
+- **Door (127.0.0.1:8865):** `GET /debug`, `GET /debug/state`, `POST /debug/do {"action","value"}` (open, close, record, grammar, style, fix_grammar, fix_style, fix_undo, type_history <id>, lang, engine, mic <uid>, suggestions, dictionary, history, settings, blob, update, quit), `GET /debug/shot?out=<png>[&example=idle|recording]` (offscreen, 2x PNG), `GET /debug/log?lines=N`. Without the running app: `"<binary>" --panel-shot <png> [idle|recording]` (works on the CI runner too).
+- **Test recipe (proven 20.12.2026, no hand):** TextEdit doc by osascript (bounds x 2700, MacBook screen), `POST open` (captures TextEdit), `POST fix_grammar`; poll `/debug/state` `.fix.working` only after a 1 s pause (the action starts 0.15 s later); read the doc with osascript; Cmd+Z = AX click on TextEdit's Edit > Undo; `fix_undo` only after working is false; Finder in front -> "no text box is focused in Finder". Close the doc `saving no`, give the front back. Switch tests set `style_en`/`style_auto` to the last model: write them back after.
+- A live shot shows his real dictations: keep it in the scratchpad, never in this public repo (example shots only: `example=idle|recording` or `--panel-shot`).
+- Install used: HIDIdleTime >= 60 s and /status busy false; ditto the old app to "... v84 backup.app"; quit by the distributed notification com.mantra.voicetotext.quit; ditto the release app in; `codesign --force --deep -s "Mantra Apps" -i com.mantra.voicetotext`; open.

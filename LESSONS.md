@@ -309,3 +309,11 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - Mac runners on GitHub can queue 15+ minutes and the job is then cancelled with no step run; a rerun got a runner in 6 min. Rerun once before giving up.
 - Upload format: the lossless FLAC (about 60 % of the WAV) is the only choice that passes "no more differences than the engine's own variation"; every Opus/AAC setting changed 1.5 to 3 words in 100.
 - Short clips (6 s) show no time gain from a smaller file; measure long takes for that.
+
+## v85 (20.12.2026): the quick panel
+- A WKWebView page in a non-activating NSPanel (canBecomeKey true, WKWebView subclass with acceptsFirstMouse true) keeps his app in front when it opens; before an action types, the panel orders out and in again (not key) and his app is activated: keys posted to the HID tap go to the KEY window.
+- Heterogeneous nested dictionary literals inside [String: Any] need `as [String: Any]`, and long state dictionaries are built key by key: the first build was green (no local compile).
+- WKWebView.takeSnapshot works in a borderless window 20000 pt off every screen, ordered in, on this Mac and on the GitHub runner.
+- Door tests of an action that starts after a delay: wait before polling "working", or the next step runs into the action (fix_undo ran during fix_style and did nothing).
+- The old menu's "Correction" tick switched the model on while every text mode was `none`, so it did nothing: a switch is real only when every value the pipeline reads agrees.
+- A live picture of the panel shows his dictations: never commit it to the public repo.

@@ -1,3 +1,28 @@
+**v85, 20.12.2026: the quick panel. BUILT (run 50604590567 green, first try, release v85 Latest), INSTALLED (v84 kept as /Applications/Vox to Txt (Mantra) v84 backup.app).** Marko's words in momentaryupdates.md (20.12.2026). A left or right click on VOX opens one COPPER web panel (mac/Resources/panel/panel.html, QuickPanel.swift): START/STOP RECORDING with state, engine, language; WHILE DICTATING switches Grammar and Style (global: all three language slots; style locks grammar on); FIX TEXT ALREADY WRITTEN actions (whole text of the box in front: select all, correct, write back; 6000 characters; Cmd+Z hint and "undo now"); LAST DICTATIONS (five, first four words + time, click types it again, "more" = History); DICTATION (language, engine list, microphone list = the Mac's default input, typing suggestions, Dictionary, History, Settings, blob, Check for update, Quit); STATISTICS (today, words today, 7 days, engine lines, route). Debugging door on :8865: /debug, /debug/state, /debug/do, /debug/shot, /debug/log; `--panel-shot`. Example pictures: shots/panel-v85-preview-*.png (the live shot holds his dictations: not in this public repo).
+- **Proven 20.12.2026 through the door, no hand:** state and a live shot with real history and counts; switches grammar on -> style on (grammar locked, refusal line) -> style off (grammar stays) -> grammar off, prefs written back exactly; TextEdit doc with wrong grammar: fix_grammar by Groq corrected it; TextEdit Edit > Undo brought the old text back; fix_style by Opus; the panel undo brought the original back; Finder in front: "no text box is focused in Finder: click into the text first". Doc closed unsaved.
+- **NOT proven:** a real mouse click on the item and on the page's controls (acceptsFirstMouse, hover), the panel on the BenQ, type_history into a real box, a web box (WhatsApp Web) for the actions. Marko's hand.
+- **Small gap for v86:** `fix_undo` answers ok while a fix still runs (it does nothing then); refuse it while Correct.working.
+- **Next: v86 chunked dictation** (Marko 20.12.2026: cut at pauses over 2 s, each chunk compressed, saved, sent while he talks, joined in order at stop; 1-5 s setting + switch "Cut at pauses" in the panel; offline chunks in History with retry; measure stop-to-text for 60 s with three pauses, before and after).
+
+### Old menu item -> where it went in v85
+| Old menu item | Now |
+|---|---|
+| Copy the text that didn't land | red line under the big button with "copy it" (the item's first click still copies, as v45) |
+| History | DICTATION links: History; "more" in LAST DICTATIONS |
+| English / Croatian / Auto | DICTATION: Language EN HR AUTO |
+| Engine submenu | DICTATION: Engine (list opens in place, same Stripe.engineItems) |
+| Correction | WHILE DICTATING: Grammar correction (now also sets the text mode, so it really acts) |
+| Typing suggestions | DICTATION: Typing suggestions switch |
+| Correct grammar (selection) | Fix grammar of the text in front (whole text; the selection version stays on the hook com.mantra.voicetotext.correct) |
+| Correct style (selection) | Fix grammar and style of the text in front (same note) |
+| Undo last correction | "undo now" under the actions, and Cmd+Z in his app |
+| Dictionary… | DICTATION links: Dictionary |
+| Show / Hide the blob | DICTATION links: Show / Hide the blob |
+| Settings… | DICTATION links: Settings |
+| English / Croatian engine lines | STATISTICS lines |
+| Quit Vox to Txt (Mantra) | DICTATION links: Quit (refused during a dictation) |
+| (new) | START/STOP RECORDING, Microphone, Check for update, counts |
+
 **v81, 15.12.2026: BUILT (run 49579828151 green on the rerun, release v81 Latest), NOT INSTALLED. v80 is still the running app.** Upload default is now FLAC 16 kHz mono by ffmpeg (Opus out of the default, Apple AAC then WAV as fallbacks). Two compiler/queue incidents: the first run had one error (missing `return` in Adapters.groq), the second sat queued 15 min and was cancelled, the rerun got a runner after 6 min.
 - **Proven 15.12.2026 with the downloaded binary (/tmp/vox81/app, synthetic `say` clip, VOX_HISTORY_DIR=/tmp/vox81/h):** `--selftest` all passed (FLAC 34.5 KB of 128 KB WAV in the test tone); kill test: `--take-safety` printed "audio: saved", kill -9, `--history-recover` recovered 1 and listed the take as failed with audio take.wav; a wrong `--hear` value prints the engine list and exits 2, no second app (pgrep 0 before and after). Time `--hear groq_v3 --only`, 6 s clip, route direct (Frankfurt switch is OFF): v80 1.03 / 1.19 / 1.79 s, v81 1.00 / 1.29 / 0.94 s: no real difference on a short clip (short takes under 2 s still go as WAV, and the gain is for long takes).
 - **NOT proven:** a long-take timing (the claimed gain is for takes over 90 s), the Frankfurt one-request path with FLAC from the app itself (relay v5 takes FLAC, tested on its side), quiet-line numbers, Croatian text with FLAC, install over v80.
