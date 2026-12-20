@@ -47,6 +47,13 @@ jobs:
           check 2 --no-such-option
           check 2 --transcribe
           check 2 --take-safety "$RUNNER_TEMP/x.wav" 1
+      - name: The quick panel draws off screen (v85; a warning only, the runner may have no window server)
+        run: |
+          BIN=$(ls "mac/build/$APP.app/Contents/MacOS/"* | head -1)
+          test -f "mac/build/$APP.app/Contents/Resources/panel/panel.html" || { echo "FAIL: panel.html is not in the app"; exit 1; }
+          test -f "mac/build/$APP.app/Contents/Resources/panel/mantra.css" || { echo "FAIL: mantra.css is not in the app"; exit 1; }
+          ( "$BIN" --panel-shot "$RUNNER_TEMP/panel.png" recording & p=$!; sleep 25; kill -9 $p 2>/dev/null ) || true
+          ls -la "$RUNNER_TEMP/panel.png" 2>/dev/null || echo "WARN: no panel picture on the runner"
       - name: Pack
         run: cd mac/build && ditto -c -k --keepParent "$APP.app" app.zip
       - name: Release (Latest)

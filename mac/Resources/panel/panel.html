@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<!-- v85 (Marko, 20.12.2026): the menu-bar click opens this ONE small page instead of the drop-down menu.
+     Model: the star's Hammerspoon web panels (MANTRA_MOUSE/page.lua: state drawn from one JSON, every control sends one action).
+     Look: the COPPER kit (MANTRA_PRODUCTION_DESIGN_GUIDE, kit/mantra.css, unchanged, inlined by the app at load).
+     Bridge: the app calls draw(state) (QuickPanel.swift); a control calls send(action, value) = the same QuickPanel.perform the
+     debug door's POST /debug/do calls. -->
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="mantra.css">
+<style>
+  html,body{background:var(--bg)}
+  body.mp{font-size:13px;line-height:1.4;width:340px;margin:0;padding:12px 12px 10px;overflow-x:hidden;user-select:none;-webkit-user-select:none;cursor:default}
+  body.mp:after{opacity:1}
+  .top{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 10px}
+  .top .mp-eyebrow{font-size:10.5px;letter-spacing:.3em}
+  .state{font:600 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mu);display:flex;align-items:center;gap:7px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--fa)}
+  .state.rec .dot{background:var(--ac2);box-shadow:0 0 10px var(--ac)} .state.rec{color:var(--ac2)}
+  .state.busy .dot{background:var(--ac)} .state.busy{color:var(--ac)}
+  /* 1: the big button */
+  .big{width:100%;height:52px;justify-content:center;font:600 15px var(--sans);letter-spacing:.14em;text-transform:uppercase;border-radius:16px;gap:12px}
+  .big .t{font:600 15px var(--mono);letter-spacing:.06em}
+  .big.rec{background:#1b140d;color:var(--ac2);border-color:var(--ac2);box-shadow:0 0 0 1px #ffb56b33,0 0 34px -8px #e9853b}
+  .big.rec:hover{background:#2a1d12;color:var(--ac2)}
+  .big .mp-pulse{width:11px;height:11px}
+  .big[disabled]{opacity:.55;cursor:default}
+  .sub{margin:7px 4px 0;color:var(--mu);font-size:11.5px;display:flex;justify-content:space-between;gap:8px}
+  .sub b{color:var(--ink);font-weight:500}
+  /* sections */
+  .sec{margin-top:10px;background:linear-gradient(180deg,var(--sf),#1a1613);border:1px solid var(--ln);border-radius:14px;padding:10px 12px 11px;box-shadow:var(--glow-rest)}
+  .hd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+  .hd .mp-label{font-size:9.5px;letter-spacing:.2em;color:var(--ac2)}
+  .hd .kind{font:600 9px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--fa)}
+  .row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #2f2820}
+  .row:first-of-type{border-top:0}
+  .row .b{flex:1;min-width:0}
+  .row .n{font-size:13.5px;color:var(--ink)}
+  .row .d{font-size:11px;color:var(--mu);margin-top:1px}
+  .row.locked .mp-switch{cursor:default;opacity:.75}
+  .lock{font:600 9px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--fa);margin-left:6px}
+  .mp-switch{flex:0 0 auto}
+  .mp-switch:hover{border-color:#7a5a3c}
+  /* 3: action buttons: they look like keys, not switches */
+  .act{width:100%;display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px 10px;border-radius:12px;border:1px solid #5a4632;
+       background:var(--rs);color:var(--ink);font:500 12.5px var(--sans);text-align:left;cursor:pointer;transition:.18s;position:relative;overflow:hidden}
+  .act:hover{border-color:var(--ac);color:var(--ac2);background:#2e261e}
+  .act:active{transform:translateY(1px)}
+  .act .ic{flex:0 0 auto;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;background:#e9853b1f;color:var(--ac2);font:700 12px var(--mono)}
+  .act .tx{flex:1}
+  .act .go{font:600 9px var(--mono);letter-spacing:.1em;color:var(--ac2);white-space:nowrap}
+  .act[disabled]{cursor:default;opacity:.45}
+  .act.work{opacity:1;border-color:var(--ac);color:var(--ac2)}
+  .act.work:after{content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;background:linear-gradient(90deg,transparent,var(--ac2),transparent);animation:run 1.1s linear infinite}
+  @keyframes run{from{left:-40%}to{left:100%}}
+  .note{font-size:11px;color:var(--mu);margin-top:8px;line-height:1.45}
+  .note b{color:var(--ink);font-weight:500}
+  .msg{font-size:11.5px;margin-top:7px;padding:7px 9px;border-radius:9px;background:#120f0d;border:1px solid #2a231c;color:var(--ink)}
+  .msg.bad{color:var(--er)} .msg.good{color:var(--ok)}
+  .mini{font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mu);cursor:pointer;margin-left:8px}
+  .mini:hover{color:var(--ac2);text-decoration:underline;text-underline-offset:4px}
+  /* 4: history */
+  .h{display:flex;gap:10px;align-items:baseline;padding:4px 6px;margin:0 -6px;border-radius:8px;cursor:pointer;transition:.15s}
+  .h:hover{background:#2e261e}
+  .h:hover .w{color:var(--ac2)}
+  .h .tm{font:600 10.5px var(--mono);color:var(--fa);flex:0 0 38px}
+  .h .w{flex:1;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .h .k{font:600 9px var(--mono);letter-spacing:.12em;color:var(--fa);text-transform:uppercase}
+  .h.failed .w{color:var(--mu)} .h.failed .k{color:var(--er)}
+  .empty{color:var(--fa);font-size:11.5px;padding:4px 0}
+  /* 5: settings rows */
+  .kv{display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid #2f2820;cursor:pointer}
+  .kv:first-of-type{border-top:0}
+  .kv .k{font:600 9.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mu);flex:0 0 78px}
+  .kv .v{flex:1;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kv .car{color:var(--ac);font:700 11px var(--mono);transition:transform .2s}
+  .kv.open .car{transform:rotate(90deg)}
+  .kv:hover .v{color:var(--ac2)}
+  .langs{display:flex;gap:14px;font:600 11px var(--mono);letter-spacing:.16em}
+  .langs .mp-link{letter-spacing:.16em}
+  .list{margin:2px 0 6px 88px;border-left:1px solid #3b3229;padding-left:8px}
+  .opt{padding:4px 6px;border-radius:6px;cursor:pointer;color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .opt:hover{background:#2e261e;color:var(--ink)}
+  .opt.on{color:var(--ac2)} .opt.on:before{content:"● ";color:var(--ac2)}
+  .opt.off{opacity:.45;cursor:default}
+  .links{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px;font-size:11px}
+  .links .mp-link{letter-spacing:.12em;font:600 10.5px var(--mono);text-transform:uppercase}
+  .links .mp-link.quit:hover{color:var(--er)}
+  /* 6: statistics */
+  .stats{display:flex;gap:0;margin-top:2px}
+  .stats .mp-stat{flex:1;padding-left:10px}
+  .stats .mp-stat:first-child{border-left:0;padding-left:0}
+  .stats .mp-stat b{font-size:26px}
+  .stats .mp-stat span{font:600 9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+  .eng{margin-top:8px;font-size:11px;color:var(--mu);line-height:1.6}
+  .eng b{color:var(--ink);font-weight:500}
+  .foot{text-align:center;color:var(--fa);font-size:10px;margin-top:10px}
+</style></head>
+<body class="mp">
+<div class="top"><span class="mp-eyebrow">Vox to Txt</span><span class="state" id="state"><span class="dot"></span><span id="stateWord">ready</span></span></div>
+
+<!-- 1. start / stop -->
+<button class="mp-btn big" id="big" onclick="send('record')"></button>
+<div class="sub"><span id="subL"></span><span id="subR"></span></div>
+<div class="msg" id="unlanded" style="display:none"></div>
+
+<!-- 2. switches -->
+<div class="sec">
+  <div class="hd"><span class="mp-label">While dictating</span><span class="kind">switches</span></div>
+  <div class="row" id="rowG"><div class="b"><div class="n">Grammar correction<span class="lock" id="gLock"></span></div>
+    <div class="d">Spelling and punctuation fixed before it is typed.</div></div>
+    <div class="mp-switch" id="swG" onclick="send('grammar')"></div></div>
+  <div class="row"><div class="b"><div class="n">Style correction</div>
+    <div class="d">Also clean sentences, no fillers. Includes grammar.</div></div>
+    <div class="mp-switch" id="swS" onclick="send('style')"></div></div>
+</div>
+
+<!-- 3. actions -->
+<div class="sec">
+  <div class="hd"><span class="mp-label">Fix text already written</span><span class="kind">actions</span></div>
+  <button class="act" id="fixG" onclick="send('fix_grammar')"><span class="ic">G</span><span class="tx">Fix grammar of the text in front</span><span class="go">RUN</span></button>
+  <button class="act" id="fixS" onclick="send('fix_style')"><span class="ic">S</span><span class="tx">Fix grammar and style of the text in front</span><span class="go">RUN</span></button>
+  <div class="note" id="fixNote"></div>
+  <div class="msg" id="fixMsg" style="display:none"></div>
+</div>
+
+<!-- 4. history -->
+<div class="sec">
+  <div class="hd"><span class="mp-label">Last dictations</span><span class="kind">click = type again<span class="mini" onclick="send('history')">more</span></span></div>
+  <div id="hist"></div>
+</div>
+
+<!-- 5. the rest of the old menu -->
+<div class="sec">
+  <div class="hd"><span class="mp-label">Dictation</span></div>
+  <div class="kv" style="cursor:default"><span class="k">Language</span><span class="v langs" id="langs"></span></div>
+  <div class="kv" id="kvE" onclick="toggle('E')"><span class="k">Engine</span><span class="v" id="engV"></span><span class="car">›</span></div>
+  <div class="list" id="listE" style="display:none"></div>
+  <div class="kv" id="kvM" onclick="toggle('M')"><span class="k">Microphone</span><span class="v" id="micV"></span><span class="car">›</span></div>
+  <div class="list" id="listM" style="display:none"></div>
+  <div class="row"><div class="b"><div class="n">Typing suggestions</div><div class="d">While you type; Option+Space takes the first.</div></div>
+    <div class="mp-switch" id="swT" onclick="send('suggestions')"></div></div>
+  <div class="links">
+    <a class="mp-link" onclick="send('dictionary')">Dictionary</a>
+    <a class="mp-link" onclick="send('history')">History</a>
+    <a class="mp-link" onclick="send('settings')">Settings</a>
+    <a class="mp-link" id="blob" onclick="send('blob')">Show the blob</a>
+    <a class="mp-link" onclick="send('update')">Check for update</a>
+    <a class="mp-link quit" onclick="send('quit')">Quit</a>
+  </div>
+</div>
+
+<!-- 6. statistics -->
+<div class="sec">
+  <div class="hd"><span class="mp-label">Statistics</span></div>
+  <div class="stats">
+    <div class="mp-stat"><b id="stT">0</b><span>today</span></div>
+    <div class="mp-stat"><b id="stW">0</b><span>words today</span></div>
+    <div class="mp-stat"><b id="stK">0</b><span>7 days</span></div>
+  </div>
+  <div class="eng" id="eng"></div>
+</div>
+<div class="foot">© 2026 Mantra Productions</div>
+
+<script>
+var S = null, open = {E:false, M:false};
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function send(a, v){
+  try { window.webkit.messageHandlers.vox.postMessage({a:a, v:(v==null?"":String(v))}); } catch(e) { console.log("send", a, v); }
+}
+function toggle(k){ open[k] = !open[k]; if (S) draw(S); }
+function mmss(s){ s=Math.max(0,Math.floor(s||0)); return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2); }
+function sw(id, on){ $(id).classList.toggle("on", !!on); }
+function draw(s){
+  S = s;
+  // header + big button
+  var st = $("state"), word = {idle:"ready", recording:"recording", paused:"paused", writing:"writing it down", fixing:"fixing text"}[s.state] || s.state;
+  st.className = "state" + ((s.state=="recording"||s.state=="paused") ? " rec" : (s.state=="writing"||s.state=="fixing") ? " busy" : "");
+  $("stateWord").textContent = word + (s.state=="recording"||s.state=="paused" ? " " + mmss(s.elapsed) : "");
+  var b = $("big");
+  if (s.state=="recording" || s.state=="paused") { b.className="mp-btn big rec"; b.innerHTML='<span class="mp-pulse"></span>Stop recording <span class="t">'+mmss(s.elapsed)+'</span>'; b.disabled=false; }
+  else if (s.state=="writing") { b.className="mp-btn big"; b.textContent="Writing it down…"; b.disabled=true; }
+  else { b.className="mp-btn big"; b.textContent="Start recording"; b.disabled=(s.state=="fixing"); }
+  $("subL").innerHTML = "<b>"+esc(s.engine.name)+"</b> · "+esc(s.lang.toUpperCase());
+  $("subR").textContent = s.state=="idle" ? (s.hotkeys || "F1 English · F2 Croatian") : (s.route||"");
+  var u = $("unlanded");
+  if (s.unlanded) { u.style.display="block"; u.className="msg bad"; u.innerHTML='The last dictation did not land. <span class="mini" onclick="send(\'copy_unlanded\')">copy it</span>'; } else u.style.display="none";
+  // switches
+  sw("swG", s.grammar || s.style); sw("swS", s.style);
+  $("rowG").classList.toggle("locked", !!s.style); $("gLock").textContent = s.style ? "included in style" : "";
+  // actions
+  var f = s.fix || {};
+  [["fixG","grammar"],["fixS","style"]].forEach(function(p){
+    var el = $(p[0]), mine = f.working && f.kind==p[1];
+    el.classList.toggle("work", mine);
+    el.disabled = !!f.working || s.state=="recording" || s.state=="writing";
+    el.querySelector(".go").textContent = mine ? (f.seconds||0) + " s" : "";
+  });
+  $("fixNote").innerHTML = (f.app ? "Works on <b>"+esc(f.app)+"</b>: " : "Works on the app you were in: ") +
+    "selects all its text, corrects it, pastes it back (up to "+(s.limit||6000)+" characters). <b>Cmd+Z</b> brings the old text back." +
+    (f.undo ? ' <span class="mini" onclick="send(\'fix_undo\')">undo now</span>' : "");
+  var m = $("fixMsg");
+  if (f.line) { m.style.display="block"; m.className = "msg" + (f.ok===false ? " bad" : f.ok ? " good" : ""); m.textContent = f.line; } else m.style.display="none";
+  // history
+  var h = s.history || [];
+  $("hist").innerHTML = h.length ? h.map(function(x){
+    return '<div class="h'+(x.failed?" failed":"")+'" onclick="send(\'type_history\',\''+esc(x.id)+'\')"><span class="tm">'+esc(x.time)+'</span><span class="w">'+esc(x.words)+'</span><span class="k">'+esc(x.tag||"")+'</span></div>';
+  }).join("") : '<div class="empty">No dictations yet.</div>';
+  // language, engine, microphone
+  $("langs").innerHTML = ["en","hr","auto"].map(function(l){ return '<a class="mp-link'+(s.lang==l?" here":"")+'" onclick="send(\'lang\',\''+l+'\')">'+l.toUpperCase()+'</a>'; }).join("");
+  $("engV").textContent = s.engine.name; $("kvE").classList.toggle("open", open.E);
+  $("listE").style.display = open.E ? "block" : "none";
+  $("listE").innerHTML = (s.engines||[]).map(function(e){
+    return '<div class="opt'+(e.on?" on":"")+(e.ok?"":" off")+'" '+(e.ok?'onclick="send(\'engine\',\''+esc(e.id)+'\')"':"")+' title="'+esc(e.label)+'">'+esc(e.label)+'</div>'; }).join("");
+  $("micV").textContent = (s.mic && s.mic.name) || "—"; $("kvM").classList.toggle("open", open.M);
+  $("listM").style.display = open.M ? "block" : "none";
+  $("listM").innerHTML = ((s.mic && s.mic.list)||[]).map(function(d){
+    return '<div class="opt'+(d.on?" on":"")+'" onclick="send(\'mic\',\''+esc(d.uid)+'\')">'+esc(d.name)+(d.virtual?" (virtual)":"")+'</div>'; }).join("");
+  sw("swT", s.suggestions);
+  $("blob").textContent = s.blob ? "Hide the blob" : "Show the blob";
+  // statistics
+  var t = s.stats || {};
+  $("stT").textContent = t.today == null ? "–" : t.today; $("stW").textContent = t.words == null ? "–" : t.words; $("stK").textContent = t.week == null ? "–" : t.week;
+  $("eng").innerHTML = (t.lines||[]).map(function(l){ return esc(l); }).join("<br>");
+  // the app sizes the panel to the page
+  try { window.webkit.messageHandlers.vox.postMessage({a:"height", v:String(document.body.scrollHeight)}); } catch(e) {}
+}
+if (window.VOX_STATE) draw(window.VOX_STATE);
+</script>
+</body></html>

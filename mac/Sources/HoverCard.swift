@@ -74,6 +74,9 @@ enum HoverCard {
     // The card --------------------------------------------------------------
     private static var cards: [ObjectIdentifier: Controller] = [:]
 
+    /// the app may say "no card now" (Vox v85: while its quick panel is open)
+    static var suppressed: () -> Bool = { false }
+
     static func attach(to item: NSStatusItem, provider: @escaping () -> Content) {
         guard let button = item.button else { return }
         let c = Controller(button: button, provider: provider)
@@ -110,6 +113,7 @@ enum HoverCard {
             return nil
         }
         func tick() {
+            if HoverCard.suppressed() { if hovering { hovering = false; hide() }; return }      // v85 (Vox): not over an open quick panel
             let m = NSEvent.mouseLocation
             guard let scr = NSScreen.screens.first(where: { $0.frame.contains(m) }), m.y > scr.frame.maxY - 40,
                   let rect = itemRect(at: m) else {

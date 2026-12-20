@@ -227,7 +227,7 @@ enum Correct {
 
 extension Stripe {
     /// the menu item: runs on the main thread, all work off it
-    func runCorrection(_ kind: Correct.Kind) {
+    func runCorrection(_ kind: Correct.Kind, whole: Bool = false) {
         if Correct.working { return }
         if recorder.recording { say("\(kind.title): finish the take first", Ink.amber); return }
         if busy || styling { say("\(kind.title): wait, the last text is still being written", Ink.amber); return }
@@ -239,10 +239,11 @@ extension Stripe {
         Correct.working = true
         pinned = true; hideToken += 1
         styleFlash = WaveView.yellow
-        say("\(kind.title): reading the selected text…", Ink.amber)
+        say("\(kind.title): reading the \(whole ? "whole text" : "selected text")…", Ink.amber)
         refresh()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
+            if whole { self.fixWholeText(kind); return }          // v85: the quick panel's actions
             // 1. the selection: taken when the menu opened; else read now; else ⌘C
             var snap = Correct.takeSnap()
             if let f = NSWorkspace.shared.frontmostApplication, f.processIdentifier != getpid(), let s0 = snap, s0.pid != f.processIdentifier { snap = nil }   // the menu opened over another app
@@ -265,36 +266,78 @@ extension Stripe {
             if text.count > Correct.limit {
                 DispatchQueue.main.async { self.correctDone(false, "\(kind.title): the selection is \(text.count) characters, the limit is \(Correct.limit): select a part") }; return
             }
-            let words = text.split(whereSeparator: { $0 == " " || $0 == "\n" }).count
-            DispatchQueue.main.async { self.say("\(kind.title): \(words) words in \(sn.app)…", Ink.amber) }
-            // 2. the engines
-            let (rep, lang) = Correct.process(text, kind)
-            for a in rep.attempts { appendLog("CORRECT attempt (\(kind.rawValue), \(lang)): " + a) }
-            guard let out = rep.styled, let by = rep.by else {
-                DispatchQueue.main.async { self.correctDone(false, "\(kind.title): not changed, the text is as it was: " + (rep.failure ?? "no model answered")) }; return
-            }
-            if Correct.plain(out) == Correct.plain(text) { DispatchQueue.main.async { self.correctDone(true, "\(kind.title): nothing to change · \(by)") }; return }
-            // 3. written in place, the selection replaced
-            let target = Restyle.Target(field: sn.element, range: sn.range, text: text, what: "the selection")
-            let w = Stripe.bounded(5) { Restyle.write(out, to: target) } ?? .failed
-            DispatchQueue.main.async {
-                appendLog("CORRECT (\(kind.rawValue), \(lang), \(by)) in \(sn.app) \(Restyle.role(sn.element)): \(w)\n  before: \(text)\n  after:  \(out)")
-                switch w {
-                case .replaced, .believed:
-                    Correct.last = Correct.Done(field: sn.element, original: text, corrected: out, app: sn.app, kind: kind, blind: sn.blind || sn.range == nil, pid: sn.pid)
-                    self.lastText = out
-                    self.correctDone(true, "\(kind.done) by \(by) in \(sn.app), \(words) words · menu: Undo last correction")
-                case .failed:
-                    self.toClipboard(out)
-                    self.correctDone(false, "\(kind.done) by \(by), but this box takes no writing: it is on the clipboard, press ⌘V")
-                }
+            self.correctAndWrite(kind, sn, text)
+        }
+    }
+
+    /// the engines, then the answer written in place of the text read (selection or, v85, the whole text); off the main thread
+    func correctAndWrite(_ kind: Correct.Kind, _ sn: Correct.Snap, _ text: String) {
+        let words = text.split(whereSeparator: { $0 == " " || $0 == "\n" }).count
+        DispatchQueue.main.async { self.say("\(kind.title): \(words) words in \(sn.app)…", Ink.amber) }
+        // 2. the engines
+        let (rep, lang) = Correct.process(text, kind)
+        for a in rep.attempts { appendLog("CORRECT attempt (\(kind.rawValue), \(lang)): " + a) }
+        guard let out = rep.styled, let by = rep.by else {
+            DispatchQueue.main.async { self.correctDone(false, "\(kind.title): not changed, the text is as it was: " + (rep.failure ?? "no model answered")) }; return
+        }
+        if Correct.plain(out) == Correct.plain(text) { DispatchQueue.main.async { self.correctDone(true, "\(kind.title): nothing to change · \(by)") }; return }
+        // 3. written in place, the selection replaced
+        let target = Restyle.Target(field: sn.element, range: sn.range, text: text, what: "the selection")
+        let w = Stripe.bounded(5) { Restyle.write(out, to: target) } ?? .failed
+        DispatchQueue.main.async {
+            appendLog("CORRECT (\(kind.rawValue), \(lang), \(by)) in \(sn.app) \(Restyle.role(sn.element)): \(w)\n  before: \(text)\n  after:  \(out)")
+            switch w {
+            case .replaced, .believed:
+                Correct.last = Correct.Done(field: sn.element, original: text, corrected: out, app: sn.app, kind: kind, blind: sn.blind || sn.range == nil, pid: sn.pid)
+                self.lastText = out
+                self.correctDone(true, "\(kind.done) by \(by) in \(sn.app), \(words) words · Cmd+Z there brings the old text back")
+            case .failed:
+                self.toClipboard(out)
+                self.correctDone(false, "\(kind.done) by \(by), but this box takes no writing: it is on the clipboard, press ⌘V")
             }
         }
+    }
+
+    /// v85 (Marko, 20.12.2026: "it selects all, copies to the clipboard, does its magic and pastes it back corrected"): the WHOLE
+    /// text of the box that was in front when the quick panel opened. Refused with a plain line when no text box is focused (a
+    /// native element that takes no text; a browser page counts, its box is not visible to Accessibility), in a terminal, or over
+    /// Correct.limit characters. Select all = ⌘A in that box; read by Accessibility, else ⌘C with his clipboard put back; written
+    /// back over the selection (Accessibility, else one ⌘V, clipboard put back). ⌘Z in his app brings the old text back.
+    func fixWholeText(_ kind: Correct.Kind) {
+        let t = kind == .grammar ? "Fix grammar" : "Fix grammar and style"
+        func refuse(_ s: String) { DispatchQueue.main.async { self.correctDone(false, "\(t): " + s) } }
+        var box: (element: AXUIElement, pid: pid_t, app: String, blind: Bool)? = Correct.takeSnap().map { (element: $0.element, pid: $0.pid, app: $0.app, blind: $0.blind) }
+        if let f = NSWorkspace.shared.frontmostApplication, f.processIdentifier != getpid(), let b = box, b.pid != f.processIdentifier { box = nil }
+        if box == nil { box = Correct.front() }
+        guard let b = box else { refuse("no app with a text box was in front: click into the text, then open the panel again"); return }
+        if Writer.isTerminal(b.element) { refuse("it does not write into a terminal"); return }
+        let bundle = NSRunningApplication(processIdentifier: b.pid)?.bundleIdentifier ?? ""
+        AXUIElementSetMessagingTimeout(b.element, 0.6)
+        let editable = TextTarget.isEditable(b.element, role: TextTarget.role(b.element))
+        guard editable || (b.blind && Writer.webApps.contains(bundle)) else {
+            refuse("no text box is focused in \(b.app): click into the text first"); return
+        }
+        guard Writer.focus(b.element) else { refuse("\(b.app) did not come to the front"); return }
+        guard Writer.keys(b.element, kVK_ANSI_A) else { refuse("\(b.app) is not in front"); return }
+        usleep(220_000)
+        var text = (TextTarget.attr(b.element, kAXSelectedTextAttribute) as? String).flatMap { Correct.plain($0).isEmpty ? nil : $0 }
+        var range = text == nil ? nil : Restyle.selectedRange(b.element)
+        var blind = b.blind
+        if text == nil, editable, let v = TextTarget.attr(b.element, kAXValueAttribute) as? String, !Correct.plain(v).isEmpty {
+            text = v; range = CFRange(location: 0, length: (v as NSString).length)
+        }
+        if text == nil, let c = Correct.copySelection(b.element), !Correct.plain(c).isEmpty { text = c; range = nil; blind = true; appendLog("fix: whole text read by ⌘C in \(b.app)") }
+        guard let all = text else { refuse("the text box in \(b.app) is empty"); return }
+        if all.count > Correct.limit { refuse("the text is \(all.count) characters, the limit is \(Correct.limit): nothing changed"); return }
+        appendLog("fix (\(kind.rawValue)): whole text of \(b.app), \(all.count) characters, \(blind ? "blind" : "Accessibility")")
+        let sn = Correct.Snap(element: b.element, pid: b.pid, text: all, range: (range?.length ?? 0) > 0 ? range : nil, app: b.app, blind: blind, at: Date())
+        correctAndWrite(kind, sn, all)
     }
 
     func correctDone(_ ok: Bool, _ text: String) {
         Correct.working = false
         styleDone(ok, text)
+        QuickPanel.fixDone(ok, text)                    // v85: the panel's button shows the result
     }
 
     func undoCorrection() {

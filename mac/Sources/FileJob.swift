@@ -445,6 +445,7 @@ enum FileAPI {
     }
 
     static func route(_ method: String, _ path: String, _ body: Data, query: String = "") -> (Int, [String: Any]) {
+        if path == "/debug" || path.hasPrefix("/debug/") { return DebugDoor.route(method, path, body, query: query) }     // v85: the debugging layer
         if method == "POST", path == "/hear" { return hearNow(body, query: query) }
         if method == "POST", path == "/engines/select" { return select(body) }
         if method == "GET", path == "/status" {
@@ -512,7 +513,7 @@ enum FileAPI {
             FileJobs.present(j)
             return (200, ["id": j.id, "status": "started"])
         }
-        return (404, ["error": "GET /status, GET /engines, POST /transcribe, GET /job/<id>, POST /hear?lang=en|hr|auto, POST /test, POST /mode, GET /target"])
+        return (404, ["error": "GET /debug (the debugging layer), GET /status, GET /engines, POST /transcribe, GET /job/<id>, POST /hear?lang=en|hr|auto, POST /test, POST /mode, GET /target"])
     }
 
     /// v23 (Marko, 15.11.2026, for Talk Mode (Mantra): "It needs to use my engine basically, voice to text, the same one I'm

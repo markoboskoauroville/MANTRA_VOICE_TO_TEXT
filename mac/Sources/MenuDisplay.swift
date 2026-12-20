@@ -14,7 +14,6 @@ final class MenuDisplay: NSObject {
     private var visObs: NSKeyValueObservation?
     private var timer: Timer?
     private var shownWidth: CGFloat = 0
-    private var savedMenu: NSMenu?
     private var copyMode = false
     private weak var stripe: Stripe?
 
@@ -35,9 +34,10 @@ final class MenuDisplay: NSObject {
         it.autosaveName = MenuDisplay.name
         it.isVisible = true
         it.button?.setAccessibilityLabel("Vox to Txt (Mantra) display")
-        savedMenu = menuBar.makeMenu()
-        it.menu = savedMenu
+        // v85 (Marko, 20.12.2026: "not this ugly drop-down menu"): no menu; a left or right click opens the quick panel
+        it.menu = nil
         item = it
+        if let b = it.button { b.target = self; b.action = #selector(panelClicked); b.sendAction(on: [.leftMouseUp, .rightMouseUp]) }
         // always there: if it is taken out of the bar, it comes back
         visObs = it.observe(\.isVisible, options: [.new]) { i, _ in
             if !i.isVisible { DispatchQueue.main.async { i.isVisible = true } }
@@ -49,19 +49,18 @@ final class MenuDisplay: NSObject {
         button.addSubview(line)
         vox.isHidden = true
         button.addSubview(vox)
+        HoverCard.suppressed = { QuickPanel.shared.isOpen }
         HoverCard.attach(to: it) { [weak self] in self?.hoverContent() ?? HoverCard.Content(name: "Vox to Txt (Mantra)", what: "", state: "") }
         menuBar.item.isVisible = false              // its menu is on the display now
         layout()
         let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.layout() }
         RunLoop.main.add(t, forMode: .common); timer = t
         appendLog("menu bar: the display is the menu-bar item (always there)")
-        // test hook (--menu-shot): open the menu for a few seconds so it can be photographed, then close it again
+        // test hook: open the quick panel for a few seconds (v85: the panel took the menu's place), then close it again
         DistributedNotificationCenter.default().addObserver(forName: .init("com.mantra.voicetotext.openmenu"), object: nil, queue: .main) { [weak self] n in
-            guard let it = self?.item else { return }
             let secs = (n.object as? String).flatMap(Double.init) ?? 6
-            let t = Timer(timeInterval: secs, repeats: false) { _ in it.menu?.cancelTracking() }
-            RunLoop.main.add(t, forMode: .common)
-            it.button?.performClick(nil)
+            QuickPanel.shared.open(from: self?.item?.button)
+            DispatchQueue.main.asyncAfter(deadline: .now() + secs) { QuickPanel.shared.close() }
         }
     }
 
@@ -79,6 +78,8 @@ final class MenuDisplay: NSObject {
         guard let s = stripe else { return false }
         return s.recorder.recording || s.busy || (s.unlanded && !s.lastText.isEmpty) || s.suggesting
     }
+    var button: NSStatusBarButton? { item?.button }
+    @objc func panelClicked() { QuickPanel.shared.toggle(from: item?.button) }
     /// where the item is on the screen (v52: a click on it while suggestions show must not count as a click elsewhere)
     var itemFrame: NSRect? { item?.button?.window?.frame }
 
@@ -112,8 +113,9 @@ final class MenuDisplay: NSObject {
             b.target = self; b.action = want ? #selector(copyClicked) : #selector(suggestionClicked)
             b.sendAction(on: .leftMouseDown)
         } else {
-            b.target = nil; b.action = nil
-            it.menu = savedMenu
+            it.menu = nil                                  // v85: the quick panel, not the menu
+            b.target = self; b.action = #selector(panelClicked)
+            b.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
     }
     @objc func copyClicked() { stripe?.copyLast() }

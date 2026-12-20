@@ -17,7 +17,8 @@ grep -q 'vf.minY + 14' RecordingIndicator.swift || { echo "FAIL: the indicator i
 # The allowed list: Swift file = number of places that create or subclass a window/panel (NSWindow, NSPanel, BlobPanel, DisplayPanel).
 # Counted 22.11.2026 (v64). Add a line only if the new window is NOT a status window in the middle of the screen.
 # v83 (19.12.2026): DictionaryWindow = the window Marko opens from the menu to edit his lists, not a status window.
-ALLOWED="DictionaryWindow.swift=1 HoverCard.swift=1 Magnet.swift=3 RecordingIndicator.swift=1 Settings.swift=1 Suggest.swift=1 Toast.swift=1 main.swift=3"
+# v85 (20.12.2026): QuickPanel = the panel under the menu-bar item (his click opens it) + one offscreen window 20000 pt away for its picture.
+ALLOWED="DictionaryWindow.swift=1 HoverCard.swift=1 QuickPanel.swift=2 Magnet.swift=3 RecordingIndicator.swift=1 Settings.swift=1 Suggest.swift=1 Toast.swift=1 main.swift=3"
 for f in *.swift; do
   n=$(grep -cE '\b(NSWindow|NSPanel|BlobPanel|DisplayPanel)\(|class [A-Za-z_]+ *: *(NSWindow|NSPanel|BlobPanel|DisplayPanel)\b' "$f")
   [ "$n" = 0 ] && continue

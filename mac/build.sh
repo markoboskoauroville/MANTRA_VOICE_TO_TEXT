@@ -38,13 +38,14 @@ swiftc -O -swift-version 5 -target arm64-apple-macos14.0 Sources/*.swift \
   "$B/src/libwhisper.a" "$B/ggml/src/libggml.a" "$B/ggml/src/libggml-base.a" "$B/ggml/src/libggml-cpu.a" \
   "$B/ggml/src/ggml-metal/libggml-metal.a" "$B/ggml/src/ggml-blas/libggml-blas.a" -lc++ \
   -framework AppKit -framework AVFoundation -framework Carbon -framework Speech -framework Metal -framework MetalKit \
-  -framework Foundation -framework Accelerate \
+  -framework Foundation -framework Accelerate -framework WebKit \
   -o "$APP/Contents/MacOS/$NAME"
 sed "s/__VERSION__/$V/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 swift Tools/make_icon.swift build/AppIcon.iconset "$V"
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/go.m4a "$APP/Contents/Resources/go.m4a"           # v58: the spoken Go (Beatrice), rendered once
 cp -R Resources/dict "$APP/Contents/Resources/dict"      # v50: TTT's dictionaries (hr, en, their word pairs and triples)
+cp -R Resources/panel "$APP/Contents/Resources/panel"    # v85: the quick panel page (panel.html + the COPPER kit mantra.css)
 codesign --force --deep -s "$SIGN" "$APP"
 codesign --verify --deep "$APP"
 rm -f "dist/VoiceToTextMantra-v$V-mac.zip"

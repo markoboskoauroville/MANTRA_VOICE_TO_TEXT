@@ -1680,6 +1680,17 @@ if let i = CommandLine.arguments.firstIndex(of: "--settings-shot"), i + 1 < Comm
     exit(0)
 }
 
+// --panel-shot <png> [idle|recording]: v85's quick panel drawn off screen with an example state (never on his screen)
+if let i = CommandLine.arguments.firstIndex(of: "--panel-shot"), i + 1 < CommandLine.arguments.count {
+    _ = NSApplication.shared
+    let which = i + 2 < CommandLine.arguments.count ? CommandLine.arguments[i + 2] : "idle"
+    QuickPanel.shot(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), state: QuickPanel.exampleState(which)) { e, size in
+        if let e { print("panel shot failed: \(e)"); exit(1) }
+        print("panel: \(Int(size.width))x\(Int(size.height)) pt, written at 2x"); exit(0)
+    }
+    RunLoop.main.run()
+}
+
 // --bands <audio>: the pill's meter numbers for a recording (Pill.swift), no microphone, no window
 if let i = CommandLine.arguments.firstIndex(of: "--bands"), i + 1 < CommandLine.arguments.count {
     MicBands.printBands(URL(fileURLWithPath: CommandLine.arguments[i + 1]))
