@@ -317,3 +317,9 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - Door tests of an action that starts after a delay: wait before polling "working", or the next step runs into the action (fix_undo ran during fix_style and did nothing).
 - The old menu's "Correction" tick switched the model on while every text mode was `none`, so it did nothing: a switch is real only when every value the pipeline reads agrees.
 - A live picture of the panel shows his dictations: never commit it to the public repo.
+
+## v86 (20.12.2026): cut at pauses
+- Feed the cutter from the stream that already exists (MicBands' AVCaptureAudioDataOutput) and keep the full file recording untouched: the old way stays the fallback for every failure, so the new path can only make a take faster, never lose it.
+- Global per-take state (Hear.lastLang/used/route, Chain.onStatus) is shared with the parts: run the parts on one serial queue, wait for it before the take uses those values, and set the status callback again after the wait.
+- A test file of digital silence is not a room: mix low pink noise in, or the floor tracking is never exercised.
+- A live panel picture holds his dictations: the classifier blocked a commit of it to the public repo; example states only in the repo.
