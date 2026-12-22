@@ -237,10 +237,7 @@ extension Stripe {
             correctDone(false, "PERMISSIONS: \(kind.title) needs Accessibility (System Settings is open)"); return
         }
         Correct.working = true
-        pinned = true; hideToken += 1
-        styleFlash = WaveView.yellow
         say("\(kind.title): reading the \(whole ? "whole text" : "selected text")…", Ink.amber)
-        refresh()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             if whole { self.fixWholeText(kind); return }          // v85: the quick panel's actions

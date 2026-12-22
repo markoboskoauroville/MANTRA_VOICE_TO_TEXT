@@ -206,7 +206,6 @@
    <div class="row"><label for="k2">Croatian key</label><select id="k2" data-k="key_hr"></select></div>
    <div class="row"><span class="l">Paste when typing is refused</span><button class="mp-switch" data-k="paste" aria-label="Paste when typing is refused"></button></div>
    <div class="row"><span class="l">Click into the box when needed</span><button class="mp-switch" data-k="click" aria-label="Click into the box when needed"></button></div>
-   <div class="row"><span class="l">Hide the blob after a dictation</span><button class="mp-switch" data-k="autohide" aria-label="Hide the blob after a dictation"></button></div>
    <div class="row"><span class="l">Typing suggestions<small>Option+Space takes the first.</small></span><button class="mp-switch" data-k="suggestions" aria-label="Typing suggestions"></button></div>
    <div class="row"><label for="sm">Suggestion model</label><select id="sm" class="r" data-k="suggest_model"></select></div>
    <div class="row"><span class="l">Voice activation<small id="vn"></small></span><button class="mp-switch" data-k="voice" aria-label="Voice activation"></button></div>
@@ -224,7 +223,7 @@
   </section>
   <section data-panel="app" data-title="App">
    <div class="hint" id="ver"></div>
-   <div class="bs"><button class="b" data-open="update">Check for update</button><button class="b" id="blob" data-do="blob">Show the blob</button><button class="b" data-open="window">All settings</button><button class="b" data-do="quit">Quit</button></div>
+   <div class="bs"><button class="b" data-open="update">Check for update</button><button class="b" data-open="window">All settings</button><button class="b" data-do="quit">Quit</button></div>
    <div class="hint" style="margin-top:8px">All settings: import keys, benchmark, test mode.</div>
   </section>
  </div>
@@ -422,7 +421,6 @@ function drawLive(l) {
   const at = JSON.stringify(h) + (l.take || {}).rev;      // a new dictation or a new result: the tab reads again
   if (at !== takesAt && !document.querySelector("[data-tab=retranscribe]").hidden) { takesAt = at; loadTakes(); }
   drawTake();
-  $("blob").textContent = l.blob ? "Hide the blob" : "Show the blob";
   $("eng").replaceChildren(...((l.stats || {}).lines || []).map(x => { const d = document.createElement("div"); d.textContent = x; return d; }));
 }
 

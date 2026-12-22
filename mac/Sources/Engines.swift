@@ -8,7 +8,7 @@
 // does each is a choice on the stripe, remembered.
 import Foundation
 
-let appVersion = 99
+let appVersion = 100
 let VERSION = appVersion              // the Updater kit reads these two
 let APP_NAME = "Vox to Txt (Mantra)"
 
@@ -166,18 +166,10 @@ enum TextMode: String, CaseIterable {
 
 enum Prefs {
     // v33: the speaker in ⚙ (the start and stop sounds), green = on
-    // v61: the blob is closed by default; he opens it from the menu bar item ("Show the blob") and ✕ closes it
-    static var blobOpen: Bool {
-        get { UserDefaults.standard.object(forKey: "blobOpen") as? Bool ?? false }
-        set { UserDefaults.standard.set(newValue, forKey: "blobOpen") }
-    }
     static var chimesOn: Bool {
         get { UserDefaults.standard.object(forKey: "chimesOn") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "chimesOn") }
     }
-    // v33: the display lives in the menu bar (a status item), the floating display is hidden
-    // v37 (Marko, 16.11.2026): the display lives only in the menu bar item, which is always there
-    static var barInMenu: Bool { true }
     // v68: the STYLING quick switch (v28) is gone: the STYLE button always styles (Marko, 22.11.2026: "It's supposed to style
     // anything which is inside the text box"). History's own "Styling" tick (Slot.stylingOn) stays: it is for a re-transcribed take.
     // v28: when a box ignores Accessibility writing, its app is brought to the front and the text pasted (else: COPY)
@@ -189,11 +181,6 @@ enum Prefs {
     static var clickToFocus: Bool {
         get { UserDefaults.standard.object(forKey: "clickToFocus") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "clickToFocus") }
-    }
-    // v22: the status line below the pill instead of above (a short click on it flips it)
-    static var lineBelow: Bool {
-        get { UserDefaults.standard.bool(forKey: "lineBelow") }
-        set { UserDefaults.standard.set(newValue, forKey: "lineBelow") }
     }
     // v13 (TTT, maAiCorrectDictation): auto correct after a Croatian take is OFF by default, the words go in as the engine heard them
     static var correctCroatian: Bool {
@@ -211,12 +198,6 @@ enum Prefs {
     static var extra: String {                       // "in settings I can also add some things to it"
         get { UserDefaults.standard.string(forKey: "extra") ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: "extra") }
-    }
-    // Request 10: "f1 pops up window f1 again hides it after 2 second delay ... esc same": the stripe minimizes 2 s after
-    // each take unless he turns this off in ⚙.
-    static var autoHide: Bool {
-        get { UserDefaults.standard.object(forKey: "autoHide") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "autoHide") }
     }
     // v15 (Marko, 31.10.2026: "in the settings I want to have adjustments for sound level of sound for stopping and
     // starting recording"): 0…1 each, the sound's own volume

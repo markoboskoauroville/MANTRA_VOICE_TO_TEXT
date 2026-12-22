@@ -1,9 +1,11 @@
 // v33 THE DISPLAY IN THE MENU BAR, v37 ALWAYS THERE (Marko, 16.11.2026: "I want that this menu bar item is always there. I cannot
 // detach it ... application can be quick menu bar item. So we are discarding small display at the top of the blob. Blob can be
 // closed and application stay open. To close application one needs to click on this status line in the menu bar").
-// The display is ONE view (BandField, the status line): it lives only in this status item's button. Same text, same states,
+// The display is ONE view (StatusLine): it lives only in this status item's button. Same text, same states,
 // same hairline meter. The item is as long as the words (variable length), so nothing is cut; if the menu bar is crowded
-// macOS may hide it. A click opens the menu: Show / Hide the blob, Settings, History, Quit (Quit only from here).
+// macOS may hide it. v100 (Marko, 22.12.2026: "When I hover over the menu item of Vox, it gives me some kind of pop-up ... Don't give
+// me anything. When I click, I open my web page with settings and that's it"): nothing on hover, no menu; a left or right click
+// opens the settings page in his browser, always. Quit and Check for update are on that page (Settings, App).
 // Place: the autosaveName and a preferred position near 0 ask for the slot nearest the system icons and the clock.
 import AppKit
 
@@ -14,7 +16,6 @@ final class MenuDisplay: NSObject {
     private var visObs: NSKeyValueObservation?
     private var timer: Timer?
     private var shownWidth: CGFloat = 0
-    private var copyMode = false
     private weak var stripe: Stripe?
 
     func setup(_ s: Stripe) {
@@ -34,7 +35,6 @@ final class MenuDisplay: NSObject {
         it.autosaveName = MenuDisplay.name
         it.isVisible = true
         it.button?.setAccessibilityLabel("Vox to Txt (Mantra) display")
-        // v88 (Marko, 22.12.2026: "when I click on it, I want to have a dashboard"): no menu; a left or right click opens the dashboard
         it.menu = nil
         item = it
         if let b = it.button { b.target = self; b.action = #selector(panelClicked); b.sendAction(on: [.leftMouseUp, .rightMouseUp]) }
@@ -43,15 +43,10 @@ final class MenuDisplay: NSObject {
             if !i.isVisible { DispatchQueue.main.async { i.isVisible = true } }
         }
         guard let button = it.button else { return }
-        let line = s.face.line
-        line.removeFromSuperview()
-        line.passThrough = true; line.restrictHit = false
+        let line = s.statusLine
         button.addSubview(line)
         vox.isHidden = true
         button.addSubview(vox)
-        HoverCard.suppressed = { QuickPanel.shared.isOpen }
-        HoverCard.attach(to: it) { [weak self] in self?.hoverContent() ?? HoverCard.Content(name: "Vox to Txt (Mantra)", what: "", state: "") }
-        menuBar.item.isVisible = false              // its menu is on the display now
         layout()
         let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.layout() }
         RunLoop.main.add(t, forMode: .common); timer = t
@@ -80,51 +75,15 @@ final class MenuDisplay: NSObject {
         return s.recorder.recording || s.busy || (s.unlanded && !s.lastText.isEmpty) || s.suggesting
     }
     var button: NSStatusBarButton? { item?.button }
-    @objc func panelClicked() { appendLog("menu bar: click, the dashboard"); SettingsWeb.shared.show() }
+    @objc func panelClicked() { appendLog("menu bar: click, the settings page"); openPage() }
+    func openPage() { NSWorkspace.shared.open(SettingsPage.settingsURL) }
     /// where the item is on the screen (v52: a click on it while suggestions show must not count as a click elsewhere)
     var itemFrame: NSRect? { item?.button?.window?.frame }
 
-    /// the hover card (kit menubar-hover)
-    func hoverContent() -> HoverCard.Content {
-        let r = stripe?.recorder
-        let secs = Int(r?.elapsed ?? 0)
-        let (st, col): (String, NSColor) = (r?.recording ?? false) ? ((r?.paused ?? false) ? ("PAUSED", .systemOrange) : ("RECORDING", .systemRed))
-            : (stripe?.busy ?? false) ? ("WRITING", .systemYellow) : ("READY", .systemGreen)
-        var lines = HotKey.lines() + ["Route: " + (Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct")]
-        if r?.recording ?? false { lines.insert(String(format: "Take: %d:%02d", secs / 60, secs % 60), at: 0) }
-        return HoverCard.Content(name: "Vox to Txt (Mantra)", what: HotKey.hint(), state: st, stateColor: col, lines: lines)
-    }
-
-    // v45 (Marko, 17.11.2026: "if the text do not land ... I want to then click on menu bar item, and then it copies the text, and
-    // second click lands as normal click"): while the take did not land the item has no menu and its click copies that take's
-    // text; once copied (or a new take lands) the menu is back and the next click opens it
-    // v51: while typing suggestions are showing, a click on the item puts the first one in (the menu is back when they are gone)
-    private var suggestMode = false
-    private func syncCopyMode() {
-        guard let s = stripe, let it = item, let b = it.button else { return }
-        let want = s.unlanded && !s.lastText.isEmpty
-        let wantSuggest = !want && s.suggesting
-        guard want != copyMode || wantSuggest != suggestMode else { return }
-        if want != copyMode, want { appendLog("menu bar: the take did not land: the first click copies it") }
-        copyMode = want; suggestMode = wantSuggest
-        if want || wantSuggest {
-            it.menu = nil
-            b.target = self; b.action = want ? #selector(copyClicked) : #selector(suggestionClicked)
-            b.sendAction(on: .leftMouseDown)
-        } else {
-            it.menu = nil                                  // v88: the dashboard, not the menu
-            b.target = self; b.action = #selector(panelClicked)
-            b.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        }
-    }
-    @objc func copyClicked() { stripe?.copyLast() }
-    @objc func suggestionClicked() { TypingSuggest.shared.take(0) }
-
     /// the item is as wide as the words (the band is the words plus 16 pt), the band 18 pt high in the 22 pt bar
     private func layout() {
-        syncCopyMode()
         guard let s = stripe, let it = item, let button = it.button else { return }
-        let line = s.face.line
+        let line = s.statusLine
         let h = max(18, button.bounds.height - 4)
         if !active {
             line.isHidden = true; vox.isHidden = false

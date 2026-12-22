@@ -36,8 +36,6 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     let duckTick = NSButton(checkboxWithTitle: "Speakers at 6 % while listening, back after", target: nil, action: nil)
     let device = NSPopUpButton()
     // v20 (Marko, 31.10.2026: "add the tick marks after hide so I can turn off after hide"): the same setting, named plainly
-    // under its own heading; unticked, the blob never hides by itself (only ✕ sends it away)
-    let autoHide = NSButton(checkboxWithTitle: "Hide the blob 3 s after each take and bring it to the screen I type on (untick: it stays, fixed where I put it)", target: nil, action: nil)
     // v15: the start and stop sounds' levels (Marko, 31.10.2026)
     let startLevel = NSSlider(value: Double(Prefs.startVolume) * 100, minValue: 0, maxValue: 100, target: nil, action: nil)
     let stopLevel = NSSlider(value: Double(Prefs.stopVolume) * 100, minValue: 0, maxValue: 100, target: nil, action: nil)
@@ -222,9 +220,6 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         note.preferredMaxLayoutWidth = 500
 
         device.target = self; device.action = #selector(deviceChanged)
-        autoHide.state = Prefs.autoHide ? .on : .off
-        autoHide.target = self; autoHide.action = #selector(autoHideChanged)
-        autoHide.setAccessibilityIdentifier("autoHide")
         startLevel.setAccessibilityIdentifier("startLevel"); stopLevel.setAccessibilityIdentifier("stopLevel")
         fillDevices()
         for (sl, pct, sel) in [(startLevel, startPct, #selector(startLevelChanged)), (stopLevel, stopPct, #selector(stopLevelChanged))] {
@@ -250,7 +245,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         styleButton.selectItem(at: StyleButtonEngine.choices.firstIndex(of: StyleButtonEngine.current) ?? 0)
         styleButton.target = self; styleButton.action = #selector(styleButtonChanged)
         styleButton.setAccessibilityIdentifier("styleButtonEngine")
-        let styleNote = label("Click into any text box, then STYLE on the blob: the selection, or the whole text of the box, is corrected in place by this Claude (Anthropic). Independent of auto correct after a take.")
+        let styleNote = label("The Claude (Anthropic) behind "Fix grammar and style" on the settings page: the whole text of the box in front is corrected in place. Independent of auto correct after a take.")
         styleNote.lineBreakMode = .byWordWrapping
         styleNote.maximumNumberOfLines = 3
         styleNote.preferredMaxLayoutWidth = 500
@@ -278,7 +273,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         suggestPermissions.target = self; suggestPermissions.action = #selector(openSuggestPermissions)
         suggestPermissions.setAccessibilityIdentifier("typingPermissions")
         let suggestWord = label("TYPING SUGGESTIONS", bold: true)
-        let suggestNote = label("While you type in any app, up to three suggestions (the word finished, or corrected) show on the blob and in the menu bar. Option+Space puts in the first, a click any of them; only the word being typed is replaced. Croatian and English, learned from your own dictations. Off in password boxes and terminals. Nothing you type is stored.")
+        let suggestNote = label("While you type in any app, up to three suggestions (the word finished, or corrected) show in the menu bar. Option+Space puts in the first; only the word being typed is replaced. Croatian and English, learned from your own dictations. Off in password boxes and terminals. Nothing you type is stored.")
         suggestNote.lineBreakMode = .byWordWrapping; suggestNote.maximumNumberOfLines = 4; suggestNote.textColor = Host.muted
         // v56: the switch and the local model on one grid: the names end on one line, the controls begin on one line
         suggestModelPicker.target = self; suggestModelPicker.action = #selector(suggestModelChanged)
@@ -347,18 +342,17 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
                                     row([label("Who writes down what you say, one engine per language (time · stars)", bold: true), orderPicker]),
                                     twoColumns, whisperRow!]
         let namesRow = row([label("Names"), namesField]); fillWidth.append(namesRow)
-        let textTab: [NSView] = [label("What auto correct and STYLE do (the second selector on the blob)", bold: true), modeCol,
+        let textTab: [NSView] = [label("What auto correct and STYLE do", bold: true), modeCol,
                                  label("Corrections without a model", bold: true), fixTick,
                                  label("Auto correct after each take (Anthropic)", bold: true), styleRow, croatianTick,
                                  label("The STYLE button's Claude", bold: true), styleButtonRow, styleNote,
                                  label("Your additions to auto correct and to STYLE", bold: true), note,
                                  namesRow, scroll]
-        let typingNote = para("The text box you clicked into last, in any app: the words of a take are typed there, and STYLE restyles it (its selection, or all of it). Clicking the blob or STYLE never changes it. Accessibility first; if the box ignores that, its app comes to the front and the text is pasted (your clipboard is put back); COPY only when nothing else works.")
+        let typingNote = para("The text box you clicked into last, in any app: the words of a take are typed there, and STYLE restyles it (its selection, or all of it). Accessibility first; if the box ignores that, its app comes to the front and the text is pasted (your clipboard is put back); "Copy it" on the settings page only when nothing else works.")
         let typingTab: [NSView] = [label("The keys that start and stop listening", bold: true),
                                    row([label("English"), hotkey, label("Croatian"), hotkeyHR]),
                                    label("Where the words go", bold: true), typingNote,
                                    row([label("Last text box:"), targetLabel]), pasteTick, clickTick,
-                                   label("After hide", bold: true), autoHide,
                                    label("Voice activation", bold: true), row([voiceTick, voicePermissions]), voiceNote,
                                    suggestRow, suggestNoteLabel, suggestModel]
         let keysTab: [NSView] = [label("API keys: read by themselves from ~/Downloads/API; no key is ever shown, only its number", bold: true),
@@ -379,7 +373,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         for (title, views) in tabsContent { addTab(title, page(views)) }
         let about: [NSView] = [
             label("Vox to Txt (Mantra) · version \(appVersion)", bold: true),
-            para("\(HotKey.chosen) talks in English, \(HotKey.chosenHR) in Croatian; the words are typed into the text box you clicked into last. Two selectors on the blob: the language (EN · HR · AUTO) and the text mode (STY · S+C · COR)."),
+            para("\(HotKey.chosen) talks in English, \(HotKey.chosenHR) in Croatian; the words are typed into the text box you clicked into last."),
             para("Local API on 127.0.0.1:8865: GET /status, GET /engines, POST /hear?lang=, POST /mode, GET /target, POST /transcribe, GET /job/<id>."),
             para("Log: ~/Library/Logs/voice-to-text-mantra.log"),
         ]
@@ -476,7 +470,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     @objc func voiceChanged() {
         VoiceWords.enabled = voiceTick.state == .on
         appendLog("voice activation: \(VoiceWords.enabled ? "on" : "off")")
-        guard VoiceWords.enabled else { stripe.voice.stop(); stripe.voiceMeter(); showVoicePermissions(); return }
+        guard VoiceWords.enabled else { stripe.voice.stop(); showVoicePermissions(); return }
         SFSpeechRecognizer.requestAuthorization { _ in
             AVCaptureDevice.requestAccess(for: .audio) { _ in
                 DispatchQueue.main.async { self.showVoicePermissions(); stripe.voiceChanged() }
@@ -524,7 +518,6 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)")!)
     }
 
-    @objc func autoHideChanged() { Prefs.autoHide = autoHide.state == .on; appendLog("after hide: \(Prefs.autoHide ? "on" : "off")") }
 
     @objc func deviceChanged() {
         InputDevice.chosenID = device.selectedItem?.representedObject as? String
@@ -631,8 +624,8 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
             sw.target = self; sw.action = #selector(quickChanged(_:)); sw.controlSize = .small
             sw.setAccessibilityIdentifier(id); sw.setAccessibilityLabel(label)
         }
-        qCorrect.toolTip = "Auto correct after each take, by this Claude (Anthropic), as the TEXT mode on the blob says"
-        qStyleModel.toolTip = "The STYLE button on the blob: this Claude first (Opus by default), then Groq if it does not answer"
+        qCorrect.toolTip = "Auto correct after each take, by this Claude (Anthropic), as the TEXT mode says"
+        qStyleModel.toolTip = "Fix grammar and style: this Claude first (Opus by default), then Groq if it does not answer"
         qFrankfurt.toolTip = "On: the cloud engines go through the relay in Frankfurt or direct, whichever was faster lately; the other starts when the first is late. Off: always direct"
         qDetail.font = .systemFont(ofSize: 11); qDetail.textColor = Host.muted; qDetail.lineBreakMode = .byTruncatingTail
         qDetail.setAccessibilityIdentifier("quickModels")

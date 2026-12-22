@@ -188,7 +188,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             guard let self, !Correct.working else { return }
             self.close()
         }) { monitors.append(g) }
-        // a click in one of our own other windows (the blob, Settings) closes it; the menu-bar item toggles it itself; Esc closes it
+        // a click in one of our own other windows (Settings) closes it; the menu-bar item toggles it itself; Esc closes it
         if let l = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown], handler: { [weak self] e in
             guard let self, let p = self.win else { return e }
             if e.type == .keyDown { if e.keyCode == UInt16(kVK_Escape), p.isKeyWindow { self.close(); return nil }; return e }
@@ -233,7 +233,6 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     static func perform(_ a: String, _ v: String = "") -> String? {
         let p = shared
         func changed() {
-            stripe.refresh()
             if !stripe.recorder.recording && !stripe.busy { stripe.ready() } else if stripe.recorder.recording { stripe.showListening() }
             stripe.settings?.paintChoices()
         }
@@ -296,7 +295,9 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         case "dictionary": p.close(); menuBar.dictionary()
         case "history": p.close(); menuBar.history()
         case "settings": p.close(); menuBar.settings()
-        case "blob": menuBar.showBlob()
+        case "pause":                              // v100: the floating bar's pause button, kept at the door
+            guard stripe.recorder.recording else { return "no dictation is running" }
+            stripe.togglePause()
         case "update": p.close(); Updater.checkAtStart(delay: 0, manual: true)
         case "quit":
             if stripe.recorder.recording || stripe.busy { return "not while a dictation is open" }
@@ -399,7 +400,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         o["hotkeys"] = "\(HotKey.chosen) English · \(HotKey.chosenHR) Croatian"
         o["grammar"] = grammarOn; o["style"] = styleOn; o["correction_model"] = StyleEngine.current.title
         o["unlanded"] = stripe.unlanded && !stripe.lastText.isEmpty
-        o["suggestions"] = TypingSuggest.on; o["blob"] = stripe.blobShown
+        o["suggestions"] = TypingSuggest.on
         o["limit"] = Correct.limit; o["fix"] = fix; o["history"] = recent
         o["mic"] = ["name": cur?.name ?? "—", "list": mics] as [String: Any]
         o["stats"] = stats; o["open"] = shared.isOpen; o["dashboard"] = SettingsWeb.shared.isOpen
@@ -524,7 +525,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let rec = which == "recording"
         return ["version": appVersion, "state": rec ? "recording" : "idle", "elapsed": rec ? 47 : 0, "lang": "en",
                 "engine": ["id": "groq_v3", "name": "Groq large-v3"], "route": "route: direct", "hotkeys": "F1 English · F2 Croatian",
-                "grammar": true, "style": false, "unlanded": false, "suggestions": false, "blob": false, "limit": Correct.limit,
+                "grammar": true, "style": false, "unlanded": false, "suggestions": false, "limit": Correct.limit,
                 "fix": ["working": false, "undo": false, "line": "", "app": "TextEdit"] as [String: Any],
                 "history": [["id": "1", "time": "09:46", "words": "example dictation number one…", "tag": "typed"],
                             ["id": "2", "time": "09:44", "words": "example dictation number two…", "tag": "pasted"]],
@@ -551,7 +552,7 @@ enum DebugDoor {
     static let actions = ["open", "close", "toggle", "record", "grammar", "style", "cut", "cut_seconds <1-5>", "retry_history <id>", "fix_grammar", "fix_style", "fix_undo", "type_history <id>",
                           "take_again <id> <engine> <en|hr|auto>", "take_grammar <id> <version>", "take_style <id> <version>", "take_keep <id> <version>",
                           "take_copy <id> <version>", "take_type <id> <version>", "take_undo <id>", "take_test </path/recording.wav>",
-                          "lang <en|hr|auto>", "engine <id>", "mic <uid>", "suggestions", "copy_unlanded", "dictionary", "history", "settings", "blob", "update", "quit"]
+                          "lang <en|hr|auto>", "engine <id>", "mic <uid>", "suggestions", "copy_unlanded", "dictionary", "history", "settings", "pause", "update", "quit"]
 
     static func route(_ method: String, _ path: String, _ body: Data, query: String) -> (Int, [String: Any]) {
         let q = Dictionary(query.split(separator: "&").map { kv -> (String, String) in

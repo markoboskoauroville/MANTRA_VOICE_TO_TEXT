@@ -299,65 +299,6 @@ extension Lexicon {
     }
 }
 
-// MARK: the strip on the blob
-
-final class SuggestStrip {
-    let panel: NSPanel
-    private let stack = NSStackView()
-    var onPick: ((Int) -> Void)?
-    init() {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: PILL_W, height: 26), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.backgroundColor = .clear; panel.isOpaque = false; panel.hasShadow = false
-        panel.hidesOnDeactivate = false; panel.becomesKeyOnlyIfNeeded = true
-        let back = NSView(frame: panel.contentView!.bounds)
-        back.wantsLayer = true
-        back.layer?.backgroundColor = Host.bg.withAlphaComponent(0.96).cgColor
-        back.layer?.cornerRadius = 13
-        back.layer?.borderWidth = 1; back.layer?.borderColor = NSColor(white: 1, alpha: 0.14).cgColor
-        back.autoresizingMask = [.width, .height]
-        stack.orientation = .horizontal; stack.distribution = .fillEqually; stack.spacing = 0
-        stack.frame = back.bounds.insetBy(dx: 8, dy: 0); stack.autoresizingMask = [.width, .height]
-        back.addSubview(stack)
-        panel.contentView = back
-        panel.setAccessibilityLabel("Typing suggestions")
-    }
-    func show(_ words: [String], over blob: NSRect) {
-        stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
-        for (i, w) in words.enumerated() {
-            let b = HoverButton(title: w, target: self, action: #selector(picked(_:)))
-            b.tag = i; b.isBordered = false
-            b.attributedTitle = NSAttributedString(string: w, attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: i == 0 ? .bold : .regular), .foregroundColor: i == 0 ? Host.ink : Host.muted])
-            b.setAccessibilityIdentifier("suggestion-\(i)"); b.setAccessibilityLabel("Suggestion: " + w)
-            b.toolTip = i == 0 ? "Option+Space puts this in" : "Click to put this in"
-            stack.addArrangedSubview(b)
-        }
-        // on the blob's own centre line: above it, or below when the blob is in the upper half of its screen
-        let below = BlobPanel.upperHalf(blob)
-        let pill = NSRect(x: blob.midX - PILL_W / 2, y: blob.minY, width: PILL_W, height: PILL_H)
-        panel.setFrame(NSRect(x: pill.minX, y: below ? pill.minY - 26 - 4 : pill.maxY + 4, width: PILL_W, height: 26), display: true)
-        panel.orderFrontRegardless()
-    }
-    func hide() { if panel.isVisible { panel.orderOut(nil) } }
-    @objc func picked(_ b: NSButton) { onPick?(b.tag) }
-}
-
-/// a borderless button that lights when the pointer is on it (every pressable control highlights)
-final class HoverButton: NSButton {
-    private var area: NSTrackingArea?
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let a = area { removeTrackingArea(a) }
-        let a = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
-        addTrackingArea(a); area = a
-    }
-    override func mouseEntered(with e: NSEvent) { wantsLayer = true; layer?.cornerRadius = 6; layer?.backgroundColor = NSColor(white: 1, alpha: 0.12).cgColor }
-    override func mouseExited(with e: NSEvent) { layer?.backgroundColor = NSColor.clear.cgColor }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
-}
-
 // MARK: the keys
 
 final class TypingSuggest {
@@ -398,14 +339,12 @@ final class TypingSuggest {
     private var boxPid: pid_t = 0
     private var generation = 0
     private(set) var shown: [Suggestion] = [] { didSet { if accept.made { accept.enable(!shown.isEmpty) } } }
-    private let strip = SuggestStrip()
     private let queue = Personal.queue
     private weak var stripe: Stripe?
     private var observer: NSObjectProtocol?
 
     func setup(_ s: Stripe) {
         stripe = s
-        strip.onPick = { [weak self] i in self?.take(i) }
         observer = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.reset(place: true) }
         apply()
     }
@@ -496,7 +435,6 @@ final class TypingSuggest {
     private func ownClick(_ p: CGPoint) -> Bool {
         guard let top = NSScreen.screens.first?.frame.maxY else { return false }
         let c = NSPoint(x: p.x, y: top - p.y)                    // the event's point has its origin at the top left
-        if strip.panel.isVisible, strip.panel.frame.insetBy(dx: -2, dy: -2).contains(c) { return true }
         if let f = MenuDisplay.shared.itemFrame, f.insetBy(dx: -2, dy: -2).contains(c) { return true }
         return false
     }
@@ -565,12 +503,7 @@ final class TypingSuggest {
     private func display() {
         let words = shown.map(\.text)
         stripe?.showSuggestions(words)
-        if words.isEmpty { strip.hide(); return }
-        if let s = stripe, s.minimizedFrame == nil, s.panel.isVisible { strip.show(words, over: s.panel.frame) } else { strip.hide() }
     }
-
-    /// a click on a suggestion (the strip on the blob, or the menu bar item for the first)
-    func take(_ i: Int) { if i < shown.count { put(shown[i]) } }
 
     /// the word being typed is replaced by the suggestion (only that word), a space after it
     private func put(_ s: Suggestion) {

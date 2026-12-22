@@ -58,7 +58,7 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
     var accumulated: TimeInterval = 0      // the stretches before a pause (TTT Mini: the clock stops while paused)
     var paused = false
     var deviceName = ""
-    let bands = MicBands()                 // v12: the same microphone in eleven bands, for the pill's wave (Pill.swift)
+    let bands = MicBands()                 // v12: the same microphone in eleven bands, for the ellipse and the cut at pauses (MicBands.swift)
 
     func start() -> Bool {
         try? FileManager.default.removeItem(at: file)
@@ -164,8 +164,7 @@ final class HotKey {
         set { UserDefaults.standard.set(newValue, forKey: "hotkeyHR") }
     }
     // v93 (Marko, 22.12.2026: "F2 is also keyboard shortcut. You forget to tell about F2, which is my mother tongue."): one place
-    // says both keys, each with its language and the engine set for it: the menu bar's hover card and the statistics
-    static func hint(en: String = chosen, hr: String = chosenHR) -> String { "Press \(en) for English or \(hr) for Croatian, and talk" }
+    // says both keys, each with its language and the engine set for it: the statistics
     static func lines(en: String = chosen, hr: String = chosenHR) -> [String] {
         func engine(_ l: String) -> String { Catalog.byId(Slot.engine(l)).map { Stats.name($0, l) } ?? Slot.engine(l) }
         return ["\(en) English: " + engine("en"), "\(hr) Croatian (hrvatski): " + engine("hr")]

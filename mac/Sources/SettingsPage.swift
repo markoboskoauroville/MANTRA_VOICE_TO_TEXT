@@ -15,6 +15,8 @@ import Speech
 
 enum SettingsPage {
     static let address = "http://127.0.0.1:\(FileAPI.port)/dashboard"
+    /// v100: what a click on the menu-bar item opens, in his browser
+    static let settingsURL = URL(string: "http://127.0.0.1:\(FileAPI.port)/settings")!
     /// the page's tabs, in its order; each keeps its own panel layout
     static let tabs = ["dictate", "retranscribe", "history", "engines", "text", "statistics", "settings"]
     static let actions: [String: String] = [
@@ -78,7 +80,6 @@ enum SettingsPage {
         "suggestions": ({ TypingSuggest.on }, { TypingSuggest.on = $0 }),
         "paste": ({ Prefs.pasteFallback }, { Prefs.pasteFallback = $0 }),
         "click": ({ Prefs.clickToFocus }, { Prefs.clickToFocus = $0 }),
-        "autohide": ({ Prefs.autoHide }, { Prefs.autoHide = $0 }),
         "duck": ({ Duck.enabled }, { Duck.enabled = $0 }),
         "sounds": ({ Prefs.chimesOn }, { Prefs.chimesOn = $0 }),
         "frankfurt": ({ Frankfurt.on }, { on in
@@ -87,7 +88,7 @@ enum SettingsPage {
         }),
         "voice": ({ VoiceWords.enabled }, { on in
             VoiceWords.enabled = on
-            guard on else { stripe.voice.stop(); stripe.voiceMeter(); return }
+            guard on else { stripe.voice.stop(); return }
             SFSpeechRecognizer.requestAuthorization { _ in
                 AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { stripe.voiceChanged() } }
             }

@@ -36,7 +36,7 @@ var SettingsSearch = (function () {
     s("text_auto", "After you speak, Auto", "What happens to the words before they are typed.", "After you speak", T, ["text", k("text_auto")]),
     s("model_auto", "Correction model, Auto", "The Claude that corrects when the language is auto.", "After you speak", T, ["text", k("model_auto")]),
     s("correct_hr", "Auto correct Croatian takes too", "Off: Croatian goes in as the engine heard it.", "After you speak", "correction ispravak hrvatski", null, ["Text", "correctCroatian"]),
-    s("style_button", "STYLE button", "The Claude behind STYLE on the blob.", "After you speak", "claude haiku sonnet opus model stil gumb", ["text", k("style_button")], ["Text", "stylebutton-opus"]),
+    s("style_button", "STYLE button", "The Claude behind Fix grammar and style.", "After you speak", "claude haiku sonnet opus model stil gumb", ["text", k("style_button")], ["Text", "stylebutton-opus"]),
     s("corrections", "Shared corrections", "Known mishearings fixed without a model.", "Words and names", "ttt database dictionary spelling table rjecnik ispravci", ["text", k("corrections")], ["Text", "tttCorrections"]),
     s("names", "Names to spell right", "Names written the way you write them.", "Words and names", "people spelling vocabulary imena", ["text", k("names")], ["Text", "names"]),
     s("additions", "Your additions to the instructions", "Added to auto correct and to STYLE.", "Words and names", "prompt style own rules upute dodaci dodatci", ["text", k("additions")], ["Text", "additions"]),
@@ -45,7 +45,6 @@ var SettingsSearch = (function () {
     s("key_hr", "Croatian key", "Starts and stops a dictation in Croatian.", "Keys and typing", K + " f2 hrvatski", ["settings", k("key_hr")], ["Typing", "hotkeyHR"]),
     s("paste", "Paste when typing is refused", "The app comes to the front and the text is pasted.", "Keys and typing", "clipboard accessibility insert zalijepi", ["settings", k("paste")], ["Typing", "pasteFallback"]),
     s("click", "Click into the box when needed", "Only when the click lands on that same box.", "Keys and typing", "focus text box klik polje", ["settings", k("click")], ["Typing", "clickToFocus"]),
-    s("autohide", "Hide the blob after a dictation", "Three seconds after the words are typed.", "Keys and typing", "pill auto hide sakrij", ["settings", k("autohide")], ["Typing", "autoHide"]),
     s("suggestions", "Typing suggestions", "Option+Space takes the first.", "Keys and typing", "autocomplete words complete prijedlozi", ["settings", k("suggestions")], ["Typing", "typingSuggestions"]),
     s("suggest_model", "Suggestion model", "The local model behind the typing suggestions.", "Keys and typing", "local gemma autocomplete prijedlozi", ["settings", k("suggest_model")], ["Typing", "localModel"]),
     s("voice", "Voice activation", "Start and send with a spoken word.", "Keys and typing", "listen send hands free wake word glas aktivacija", ["settings", k("voice")], ["Typing", "voiceActivation"]),
@@ -58,7 +57,6 @@ var SettingsSearch = (function () {
     s("benchmark", "Benchmark engines", "Measure how fast and how exact each engine is.", "Test", "speed accuracy stars test brzina tocnost", null, ["Test", "benchmark"]),
     s("test", "TEST mode", "Score each dictation against the reference sentence.", "Test", "accuracy stars reference sentence proba", null, ["Test", "statsTest"]),
     s("update", "Check for update", "Look for a newer version.", "App", "version upgrade nadogradnja verzija", ["settings", "[data-open=update]"]),
-    s("blob", "Show the blob", "The small window on the screen, shown or hidden.", "App", "hide pill prikazi", ["settings", "#blob"]),
     s("window", "All settings", "The old window: import keys, benchmark, test mode.", "App", "postavke", ["settings", "[data-open=window]"]),
     s("quit", "Quit", "Close Vox to Txt.", "App", "exit off izlaz ugasi", ["settings", "[data-do=quit]"])
   ];

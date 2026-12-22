@@ -37,98 +37,21 @@ func closeX(_ target: AnyObject, _ action: Selector, tip: String) -> NSButton {
     return b
 }
 
-final class Dot: NSView {
-    var color = Ink.grey { didSet { needsDisplay = true } }
-    override func draw(_ r: NSRect) { color.setFill(); NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill() }
-}
-
-// The display by name and the top-left corner on it (as Connection Keeper v14: "remembers its last position and its
-// last display").
+/// is a saved window place still on one of the screens that exist now (LESSONS v70)
 enum Place {
-    static let key = "stripePlace"
-    static func save(_ w: NSWindow) {
-        let f = w.frame
-        guard let s = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: f.midX, y: f.maxY - 1)) }) ?? w.screen else { return }
-        UserDefaults.standard.set(["screen": s.localizedName, "x": f.minX - s.frame.minX, "top": s.frame.maxY - f.maxY,
-                                   "w": s.frame.width, "h": s.frame.height], forKey: key)
-    }
-    // On another display (request 13: the stripe comes up on the screen he is typing on): always in the middle across
-    // (request 14: "when it changes the screen, it should always be aligned in the middle"), as far down as on the display
-    // it was left on, kept inside the visible part.
-    static func origin(on s: NSScreen, size: NSSize) -> NSPoint {
-        let p = UserDefaults.standard.dictionary(forKey: key) ?? [:]
-        let top = p["top"] as? Double
-        let sh = p["h"] as? Double ?? Double(s.frame.height)
-        let fy = top.map { $0 / max(sh - Double(size.height), 1) } ?? 0.9
-        let v = s.visibleFrame
-        let ox = v.midX - size.width / 2
-        let oy = s.frame.maxY - CGFloat(min(max(fy, 0), 1)) * (s.frame.height - size.height) - size.height
-        return NSPoint(x: min(max(ox, v.minX), v.maxX - size.width), y: min(max(oy, v.minY), v.maxY - size.height))
-    }
-    static func restore(_ w: NSWindow) -> Bool {
-        guard let p = UserDefaults.standard.dictionary(forKey: key), let name = p["screen"] as? String,
-              let x = p["x"] as? Double, let top = p["top"] as? Double,
-              let s = NSScreen.screens.first(where: { $0.localizedName == name }) else { return false }
-        w.setFrameOrigin(NSPoint(x: s.frame.minX + x, y: s.frame.maxY - top - w.frame.height))
-        return true
-    }
-}
-
-// THE SCREEN HE IS TYPING ON (request 13): the focused text field's display (Accessibility), else the front window's,
-// else the display under the mouse. Accessibility counts from the top-left of the main display, AppKit from its bottom.
-func typingScreen() -> NSScreen? {
-    func frame(_ e: AXUIElement) -> CGRect? {
-        var pv: CFTypeRef?, sv: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(e, kAXPositionAttribute as CFString, &pv) == .success,
-              AXUIElementCopyAttributeValue(e, kAXSizeAttribute as CFString, &sv) == .success else { return nil }
-        var p = CGPoint.zero, z = CGSize.zero
-        AXValueGetValue(pv as! AXValue, .cgPoint, &p); AXValueGetValue(sv as! AXValue, .cgSize, &z)
-        return CGRect(origin: p, size: z)
-    }
-    var r: CGRect?
-    if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() {
-        let app = AXUIElementCreateApplication(front.processIdentifier)
-        var el: CFTypeRef?
-        if AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &el) == .success, let el {
-            r = frame(el as! AXUIElement)
+    /// enough of the frame (60 %) lies on one of the screens that it can be seen and grabbed
+    static func onScreen(_ f: NSRect, screens: [NSRect] = NSScreen.screens.map(\.frame)) -> Bool {
+        guard f.width > 0, f.height > 0 else { return false }
+        return screens.contains { s in
+            let i = s.intersection(f)
+            return !i.isNull && i.width * i.height >= 0.6 * f.width * f.height
         }
-        if r == nil || r!.isEmpty && r!.origin == .zero {
-            var w: CFTypeRef?
-            if AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &w) == .success, let w { r = frame(w as! AXUIElement) }
-        }
-    }
-    let main = NSScreen.screens.first?.frame.maxY ?? 0
-    let point = r.map { NSPoint(x: $0.midX, y: main - $0.midY) } ?? NSEvent.mouseLocation
-    return NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
-}
-
-// v17 (Marko, 14.11.2026): the blob may be pushed partly off the screen; macOS must not pull it back. What always stays on a
-// display is the status strip: at the bottom of the panel while the blob is in the upper half (it can leave over the top),
-// at the top of the panel while it is in the lower half (it can leave over the bottom).
-final class BlobPanel: NSPanel {
-    static func screen(for f: NSRect) -> NSScreen? {
-        let c = NSPoint(x: f.midX, y: f.midY)
-        return NSScreen.screens.first { $0.frame.contains(c) } ?? NSScreen.screens.min { a, b in
-            func d(_ s: NSScreen) -> CGFloat { hypot(max(s.frame.minX - c.x, 0, c.x - s.frame.maxX), max(s.frame.minY - c.y, 0, c.y - s.frame.maxY)) }
-            return d(a) < d(b) }
-    }
-    /// is this frame in the upper half of its screen: the strip goes below the pill
-    static func upperHalf(_ f: NSRect) -> Bool { (screen(for: f)?.frame.midY).map { f.midY > $0 } ?? false }
-    override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect {
-        var f = r
-        guard let sc = BlobPanel.screen(for: r) else { return f }
-        let v = sc.frame
-        if BlobPanel.upperHalf(r) { f.origin.y = min(f.origin.y, v.maxY - LINE_H) } else { f.origin.y = max(f.origin.y, v.minY - (f.height - LINE_H)) }
-        f.origin.x = min(max(f.origin.x, v.minX - f.width + 80), v.maxX - 80)
-        return f
     }
 }
 
 final class Stripe: NSObject {
-    let panel: BlobPanel
-    // v12, THE TALK BLOB (Pill.swift): the pill; its ⚙ holds the two choices, the history and the settings
-    var face: PillFace!
-    let dot = Dot()                            // the state's colour (green ready, red listening or failed, amber busy)
+    // v100: the floating bar is gone; the app's face is the menu-bar item (MenuDisplay), which holds this line, and the settings page
+    let statusLine = StatusLine.make()
     let recorder = Recorder()
     var hotkey: HotKey?
     var hotkeyHR: HotKey?                       // v47: F2, a Croatian take
@@ -137,7 +60,6 @@ final class Stripe: NSObject {
     var cancelled = false                      // Esc while the take is written down or styled: nothing is typed
     var take = 0                               // each take its number: only the current, uncancelled one may type
     var loudest: Float = -160                  // the take's loudest moment: a take that never rose is not sent
-    var hideToken = 0                          // a later take cancels the hide planned for an earlier one
     var tick: Timer?
     var sweepTimer: Timer?                     // the Braille spinner while the take is written down and styled
     var spinFrame = 0
@@ -146,57 +68,13 @@ final class Stripe: NSObject {
     var lastText = ""
     var unlanded = false                       // the last text did not land: the blue button and the line copy it
     var lastLang = "en"                        // the language of the last text (Auto: the one Whisper heard)
-    var pinned = false                         // v15: after STYLE the blob stays until ✕ (Marko, 31.10.2026)
-    var minimizedFrame: NSRect?
     var settings: SettingsWindow?
     let voice = VoiceCommands()                // v21: "Listen" / "Send" (Voice.swift)
     var voiceTake = false                      // the take was started or sent by voice: its command words are cut
 
     override init() {
-        panel = BlobPanel(contentRect: NSRect(x: 0, y: 0, width: PANEL_W, height: PILL_H + LINE_H),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        // v23 (Marko, 31.10.2026: "why I have double sausage ... remove this sausage behind"): no window shadow. The shadow
-        // is made from the panel's shape once and is not redrawn when the line flips or the pill changes, so a second,
-        // stale pill showed behind the pill
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.becomesKeyOnlyIfNeeded = true
-
-        // ✕ throws the take away (Esc), cancels the writing down, or, with nothing going on, sends the pill away (F1 or
-        // the star brings it back); the blue button is F1: start, send, or copy what did not land
-        face = PillFace(close: { [weak self] in self?.closePressed() },
-                        lang: { [weak self] in self?.toggleLanguage() },
-                        pause: { [weak self] in self?.togglePause() },
-                        style: { [weak self] in self?.stylePressed() },
-                        copy: { [weak self] in self?.copyPressed() },
-                        gear: { [weak self] in self?.openSettingsTab() },   // v12: the gear opens ⚙ itself, no menu
-                        send: { [weak self] in self?.sendPressed() },
-                        mode: { [weak self] in self?.toggleMode() },
-                        engine: { [weak self] in self?.showEngineMenu() })
-        face.line.clicked = { [weak self] in self?.statusClicked() }
-        face.placeLine(below: Prefs.lineBelow)
-        panel.contentView = face
-        if !Place.restore(panel), let s = NSScreen.main {
-            panel.setFrameOrigin(NSPoint(x: s.visibleFrame.midX - panel.frame.width / 2, y: s.visibleFrame.minY + 60))
-        }
-        Prefs.lineBelow = BlobPanel.upperHalf(panel.frame); face.placeLine(below: Prefs.lineBelow)     // v17: the strip as the half says
-        NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
-            guard let self, self.minimizedFrame == nil else { return }
-            let c = self.panel.constrainFrameRect(self.panel.frame, to: nil)
-            if c.origin != self.panel.frame.origin { self.panel.setFrameOrigin(c.origin) }      // v17: only the strip is kept on a display
-            self.flipStrip()
-            Place.save(self.panel)
-        }
-        ensureOnScreen("launch")          // v70: a saved place on no screen (a turned display) is never kept
-        watchScreens()
-        if Prefs.blobOpen { panel.orderFrontRegardless() } else { minimizedFrame = panel.frame; panel.orderOut(nil) }   // v61: closed by default
         RecordingIndicator.shared.start(self)   // v62: the small ellipse with a spectrum at the bottom while recording
-        Magnet.shared.setup(self)         // v27: the display and the body may be detached; the state of the last run comes back
         MenuDisplay.shared.setup(self)    // v33: the display in the menu bar, when ⚙ says so
         TypingSuggest.shared.setup(self)  // v51: suggestions while he types in any app (Option+Space takes the first)
         TextTarget.shared.start()         // v28: the last text box he clicked or focused, for typing and for STYLE
@@ -218,8 +96,6 @@ final class Stripe: NSObject {
             }
         }
         if VoiceWords.enabled { voice.start() }             // never asks at launch: permissions are asked from ⚙'s tick
-        voiceMeter()
-        refresh()
         ready()
         if Ears.current == .server { DispatchQueue.global().async { _ = VoiceServer.ensure() } }   // v3: Marko's ears
         else { Whisper.warm() }                             // the model loaded once, before the first take
@@ -230,17 +106,6 @@ final class Stripe: NSObject {
         }
         History.purge()
         Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in History.purge() }
-        // v40 (Marko, 17.11.2026: "If I closed the blob, it does not open when I start the app ... Always"): a fresh start always
-        // shows the blob; it used to minimize itself 2.5 s after launch (auto hide). Closing it during a session is unchanged.
-        // AT LOGIN (the star opens its apps hidden with --login): the stripe is this app's only face, so it comes back to its
-        // place quietly, without taking the front.
-        // Whenever macOS hides the app and "–" was not pressed (a hidden launch hides it after this init has run), it shows
-        // itself again without taking the front.
-        NotificationCenter.default.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.minimizedFrame == nil else { return }
-            NSApp.unhideWithoutActivation()
-            self.panel.orderFrontRegardless()
-        }
         // v3: the old app's names (com.mantra.markotranscribe.*) are heard as well, for anything that still sends them
         for prefix in ["com.mantra.voicetotext", "com.mantra.markotranscribe"] {
         // A press from outside (tests, and any later remote control): the distributed notification
@@ -253,16 +118,6 @@ final class Stripe: NSObject {
             if self.recorder.recording || self.busy || Typer.inserting > 0 { appendLog("quit asked from outside: refused, a take is in progress"); return }
             appendLog("quit asked from outside (a new build)")
             NSApp.terminate(nil)
-        }
-        // v22: what a short click on the status line does (tests)
-        // v17 test hook: the blob placed by a fraction of the screen's height from the bottom (1.0 top edge, 0 bottom edge; above 1
-        // and below 0 push it off), on the display with this index; the strip flips by itself as when he drags
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".place"), object: nil, queue: .main) { [weak self] n in
-            guard let self, let u = n.userInfo, let fy = (u["y"] as? NSNumber)?.doubleValue else { return }
-            let screens = NSScreen.screens; let sc = screens[min((u["screen"] as? NSNumber)?.intValue ?? 0, screens.count - 1)]
-            let o = NSPoint(x: sc.frame.midX - self.panel.frame.width / 2, y: sc.frame.minY + CGFloat(fy) * sc.frame.height - self.panel.frame.height / 2)
-            self.panel.setFrame(self.panel.constrainFrameRect(NSRect(origin: o, size: self.panel.frame.size), to: sc), display: true)
-            self.flipStrip()
         }
         // v28 test hooks (no mouse, no voice): STYLE pressed; a text typed as a take's words would be; the two selectors set
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".style"), object: nil, queue: .main) { [weak self] _ in self?.stylePressed() }
@@ -277,15 +132,14 @@ final class Stripe: NSObject {
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".mode"), object: nil, queue: .main) { [weak self] n in
             if let l = n.userInfo?["lang"] as? String, HearEngine.langs.contains(l) { HearEngine.setLang(l) }
             if let m = n.userInfo?["text"] as? String, let tm = TextMode(rawValue: m) { TextMode.current = tm }
-            self?.refresh(); self?.ready(); self?.settings?.paintChoices()
+            self?.ready(); self?.settings?.paintChoices()
         }
-        // v39 test hook: userInfo lang (en/hr/auto) and engine (a catalogue id) set the choice as the pill's list does;
-        // `.enginemenu` (object = seconds) opens the list so it can be photographed
+        // v39 test hook: userInfo lang (en/hr/auto) and engine (a catalogue id) set the choice
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".engine"), object: nil, queue: .main) { [weak self] n in
             if let l = n.userInfo?["lang"] as? String, HearEngine.langs.contains(l) { HearEngine.setLang(l) }
             if let e = n.userInfo?["engine"] as? String, Catalog.byId(e) != nil { HearEngine.setEngine(e) }
             appendLog("engine test hook: \(HearEngine.current.id) \(HearEngine.current.lang)")
-            self?.refresh(); self?.ready(); self?.settings?.paintChoices()
+            self?.ready(); self?.settings?.paintChoices()
         }
         // v45 test hook: a take that did not land (object = its text)
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".notlanded"), object: nil, queue: .main) { [weak self] n in
@@ -301,11 +155,6 @@ final class Stripe: NSObject {
             let sc = (sv as? NSNumber)?.intValue ?? Int(sv as? String ?? "")
             RecordingIndicator.shared.test(seconds: secs, state: st, screen: sc)
         }
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".enginemenu"), object: nil, queue: .main) { [weak self] n in
-            let secs = Double(n.object as? String ?? "") ?? 8
-            DispatchQueue.main.async { self?.showEngineMenu(cancelAfter: secs) }
-        }
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".flipline"), object: nil, queue: .main) { [weak self] _ in self?.statusClicked() }
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".history"), object: nil, queue: .main) { [weak self] _ in self?.openHistory() }
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".settings"), object: nil, queue: .main) { [weak self] _ in self?.openSettingsTab() }
         // v48 test hook (no mouse): the Settings window on a tab, at a size (and place), a History row selected, History's LANGUAGE
@@ -346,23 +195,7 @@ final class Stripe: NSObject {
 
     // MARK: the stripe's words
 
-    // the pill at rest: HR / EN, pause and the wave quiet, the blue button ready to start
-    func refresh() {
-        face.lang.text = HearEngine.current.lang.uppercased()
-        face.mode.text = TextMode.current.short
-        face.engine.text = Catalog.tag(HearEngine.current.id)
-        face.engine.axLabel = "Engine for " + HearEngine.current.lang.uppercased() + ": " + HearEngine.current.spec.name
-        face.mode.axLabel = "Text mode: " + TextMode.current.title
-        face.lang.axLabel = "Language: " + ["en": "English", "hr": "Croatian", "auto": "Auto (Croatian and English)"][HearEngine.current.lang, default: "Auto"]
-        face.pause.live = recorder.recording
-        // v17 (Marko, 31.10.2026: "tile should be always available, grayed out. When I press it, while it's working, it's
-        // becoming green"): STYLE always there and pressable, grey at rest, green while it works
-        face.style.live = true
-        face.light(autoCorrect: StyleEngine.current != .off && TextMode.current != .plain, styling: false, unlanded: unlanded, copying: copying, flash: styleFlash)
-        if !recorder.recording && !busy { face.send.symbol = "mic.fill" }
-    }
-
-    // who hears and who cleans, in the small letters above the pill (as the Claude blob names its voice engine)
+    // who hears and who cleans, in the small letters of the status line
     var engines: String {
         "\(HearEngine.current.title.uppercased())\(Stats.tag(HearEngine.current.id, HearEngine.current.lang)) · " +
             (TextMode.current == .plain ? "NO STYLING OR CORRECTION"
@@ -371,10 +204,9 @@ final class Stripe: NSObject {
     }
 
     /// v34 (Marko, 16.11.2026, the display in the menu bar: "Idle or non-Idle needs to go out. The shortcut F1 to talk needs to go
-    /// out. engine name stays. styling or correction ... only when those options are on ... remove star ratings"): only in
-    /// the menu bar the words that say nothing new are left out; the blob keeps its full line
+    /// out. engine name stays. styling or correction ... only when those options are on ... remove star ratings"): the
+    /// words that say nothing new are left out
     static func barText(_ t: String) -> String {
-        guard Prefs.barInMenu else { return t }
         let drop: Set<String> = ["IDLE", "NO STYLING OR CORRECTION", "NO AUTO CORRECT", "no rating yet", "no data yet"]
         let kept = t.components(separatedBy: " · ").filter { seg in
             !drop.contains(seg) && !seg.hasSuffix(" TO TALK") && !(seg.allSatisfy { $0 == "★" || $0 == "☆" })
@@ -392,23 +224,19 @@ final class Stripe: NSObject {
             return
         }
         suggesting = true
-        face.line.stringValue = "⌥␣  " + words.joined(separator: "  ·  ")
-        face.line.textColor = Host.sand
-        face.line.toolTip = "Option+Space (or a click here) puts in: " + words[0]
+        statusLine.stringValue = "⌥␣  " + words.joined(separator: "  ·  ")
+        statusLine.textColor = Host.sand
     }
 
-    func say(_ text: String, _ color: NSColor, tip: String? = nil) {
+    func say(_ text: String, _ color: NSColor) {
         statusText = text; crashCrumb = text
         statusColor = color; suggesting = false
         let shown = Stripe.barText(text)
-        face.line.stringValue = sweepTimer == nil ? shown : Stripe.braille[spinFrame % Stripe.braille.count] + " " + shown
-        face.line.textColor = color == Ink.dim ? NSColor(white: 1, alpha: 0.75) : color
-        face.line.toolTip = tip ?? (lastText.isEmpty ? nil : "Last: " + lastText)
+        statusLine.stringValue = sweepTimer == nil ? shown : Stripe.braille[spinFrame % Stripe.braille.count] + " " + shown
+        statusLine.textColor = color == Ink.dim ? NSColor(white: 1, alpha: 0.75) : color
     }
 
     func ready() {
-        dot.color = Ink.green
-        refresh()
         let word = VoiceWords.enabled ? "SAY \"\(VoiceWords.start.uppercased())\" · " : ""          // v22
         say("IDLE · " + word + "\(HotKey.chosen) EN, \(HotKey.chosenHR) HR TO TALK · " + engines, Ink.dim)       // v9: "put the idle in the status line"
     }
@@ -450,17 +278,14 @@ final class Stripe: NSObject {
         if !recorder.recording && !busy {
             let now = HearEngine.current.lang
             let want = lang                 // Marko, 17.11.2026: "I don't want to use Auto in this F1 F2. Forget Auto."
-            if want != now { HearEngine.setLang(want); appendLog("key: \(want) take"); refresh(); ready(); settings?.paintChoices() }
+            if want != now { HearEngine.setLang(want); appendLog("key: \(want) take"); ready(); settings?.paintChoices() }
         }
         pressed()
     }
 
     func pressed() {
         if busy { return }
-        hideToken += 1                                  // a hide planned for the last take must not hide this one
         unlanded = false
-        refresh()                                       // v29: COPY back to grey
-        if minimizedFrame == nil && !recorder.recording { followTyping() }      // v61: a press never opens the blob
         recorder.recording ? finish() : listen()
     }
 
@@ -485,13 +310,7 @@ final class Stripe: NSObject {
                         appendLog("seq: mic open")
                         Ears.warm()                                    // v28: the model is ready before the words arrive
                         self.loudest = -160
-                        self.dot.color = Ink.red
                         self.escape = HotKey(code: UInt32(kVK_Escape), id: 2) { [weak self] in self?.cancel() }
-                        self.face.send.symbol = "arrow.up"
-                        self.face.pause.live = true
-                        self.face.wave.moving = true
-                        self.voiceTick?.invalidate(); self.voiceTick = nil
-                        self.face.wave.color = VoiceWords.enabled ? Ink.green : WaveView.white      // v22: green while a take records
                         self.tick = Timer.scheduledTimer(withTimeInterval: 1.0 / 24, repeats: true) { [weak self] _ in self?.showListening() }
                         self.showListening()
                     }
@@ -505,53 +324,23 @@ final class Stripe: NSObject {
         guard recorder.recording else { return }
         let db = recorder.peakDB
         if let db { loudest = max(loudest, db) }
-        face.wave.moving = !recorder.paused
-        face.wave.take(recorder.bands.db)
-        face.line.meterDB = recorder.levelDB ?? BandField.meterFloor          // v28: the display's hairline meter
-        face.pause.symbol = recorder.paused ? "play.fill" : "pause.fill"
-        face.lang.text = HearEngine.current.lang.uppercased()
+        statusLine.meterDB = recorder.levelDB ?? BandField.meterFloor          // v28: the display's hairline meter
         let s = Int(recorder.elapsed)
         let word = VoiceWords.enabled ? " · SAY \"\(VoiceWords.end.uppercased())\"" : ""                 // v22
         say(String(format: "%@ %d:%02d · ", recorder.paused ? "PAUSED" : "●", s / 60, s % 60) + engines + word, recorder.paused ? Ink.dim : Ink.red)
-        dot.color = recorder.paused ? Ink.grey : Ink.red
     }
 
     func endListening(restore: Bool = true) {
         if restore { Duck.up() }
         tick?.invalidate(); escape = nil
-        face.line.meterDB = nil
-        face.pause.live = false
-        if VoiceWords.enabled && voice.running { voiceMeter(); return }      // v22: the listener's meter goes on
-        // v9: the bars go to zero the moment the take ends. The old release timer stopped itself on its first tick,
-        // because recorder.recording was still true while finish() / cancel() call this before recorder.stop: the
-        // bars stood frozen at the last level (Marko, 8.11.2026: "now blob is frozen").
-        face.wave.reset()
+        statusLine.meterDB = nil
     }
 
-    @objc func closePressed() {
-        // v61 (Marko, 21.11.2026: "x is only closing the blob, never stopping the transcription"): ✕ only closes the blob;
-        // Esc throws a take away
-        pinned = false; Prefs.blobOpen = false; minimizeStripe()
-    }
-
-    @objc func sendPressed() {
-        pressed()                                   // v17: the blue button is F1 only; COPY copies
-    }
-
-    @objc func trashTake() { cancel() }
-    @objc func togglePause() { recorder.paused ? recorder.resume() : recorder.pause(); showListening() }
-
-    // 🌐: Whisper in the other language (EN ⇄ HR), for this take and the next
-    @objc func toggleLanguage() {
-        // EN → HR → AUTO within the same model (v15; v8 Parakeet; v12 AssemblyAI)
-        HearEngine.cycleLang()
-        refresh(); recorder.recording ? showListening() : ready()
-        settings?.paintChoices()
-    }
+    @objc func togglePause() { recorder.paused ? recorder.resume() : recorder.pause(); showListening() }      // v100: the door's "pause"
 
     // v39: the ENGINE dropdown: the engines of the language now chosen, best first. The pick is HearEngine.setEngine, the
     // same choice Settings' radio buttons make (engine_<lang>; AUTO has its own slot since v42), never a second copy.
-    /// the items of the engine list (the pill's dropdown and the menu bar item's Engine submenu share this one builder)
+    /// the items of the engine list (the page and the quick panel read it)
     func engineItems() -> [NSMenuItem] {
         let lang = HearEngine.current.lang, cur = HearEngine.current.id
         let l = lang == "auto" ? "hr" : lang
@@ -566,52 +355,24 @@ final class Stripe: NSObject {
             if s.paid { t += "  ·  PAID, only when picked" }
             let ok = Catalog.available(s)
             if !ok { t += s.ring != nil ? "  ·  no key" : "  ·  not here" }
-            let it = NSMenuItem(title: t, action: ok ? #selector(engineChosen(_:)) : nil, keyEquivalent: "")
-            it.target = self; it.representedObject = id; it.isEnabled = ok
+            let it = NSMenuItem(title: t, action: nil, keyEquivalent: "")
+            it.representedObject = id; it.isEnabled = ok
             it.state = id == cur ? .on : .off
             out.append(it)
         }
         return out
     }
-    func showEngineMenu(cancelAfter: Double? = nil) {
-        let menu = NSMenu(title: "Engine")
-        menu.autoenablesItems = false
-        engineItems().forEach { menu.addItem($0) }
-        if let secs = cancelAfter {
-            let tm = Timer(timeInterval: secs, repeats: false) { _ in menu.cancelTracking() }
-            RunLoop.main.add(tm, forMode: .common)
-        }
-        let b = face.engine!
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: b.bounds.height), in: b)
-    }
-    @objc func engineChosen(_ i: NSMenuItem) {
-        guard let id = i.representedObject as? String else { return }
-        HearEngine.setEngine(id)
-        appendLog("engine chosen on the pill: \(id) for \(HearEngine.current.lang)")
-        refresh(); recorder.recording ? showListening() : ready()
-        settings?.paintChoices()
-    }
-
-    // v28: the TEXT selector: STY → S+C → COR (what the auto correct after a take and STYLE do)
-    @objc func toggleMode() {
-        TextMode.cycle()
-        appendLog("text mode: \(TextMode.current.title)")
-        refresh(); recorder.recording ? showListening() : ready()
-        settings?.paintChoices()
-    }
-
     // WHILE THE TAKE IS WRITTEN DOWN AND STYLED: the Braille spinner in front of the words, the meter quiet (request 13:
     // "add the Braille spinner instead of playing with LED lights or VU meter while in the process of transcribing").
     func sending(_ on: Bool) {
         sweepTimer?.invalidate()
         sweepTimer = nil
-        guard on else { face.line.stringValue = Stripe.barText(statusText); refresh(); return }
-        face.send.symbol = "ellipsis"
+        guard on else { statusLine.stringValue = Stripe.barText(statusText); return }
         spinFrame = 0
         let t = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.spinFrame += 1
-            self.face.line.stringValue = Stripe.braille[self.spinFrame % Stripe.braille.count] + " " + Stripe.barText(self.statusText)
+            self.statusLine.stringValue = Stripe.braille[self.spinFrame % Stripe.braille.count] + " " + Stripe.barText(self.statusText)
         }
         RunLoop.main.add(t, forMode: .common)               // it turns while a menu is open too
         sweepTimer = t
@@ -624,9 +385,7 @@ final class Stripe: NSObject {
         busy = false
         sending(false)
         Chime.play(start: false)
-        dot.color = Ink.green
         say("cancelled", Ink.dim)
-        hideSoon()
     }
 
     func cancel() {
@@ -635,8 +394,6 @@ final class Stripe: NSObject {
         recorder.stop { _ in }
         Chime.play(start: false)
         say("thrown away", Ink.dim)
-        dot.color = Ink.green
-        hideSoon()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in if self?.recorder.recording == false { self?.ready() } }
     }
 
@@ -665,8 +422,6 @@ final class Stripe: NSObject {
                 History.mark(e.id, landed: "dropped (quiet)")
             }
             say(String(format: "nothing said (%.1f s, %.0f dB): not sent", secs, loudest), Ink.dim)
-            dot.color = Ink.green
-            hideSoon()
             appendLog(String(format: "dropped: %.1f s, loudest %.0f dB", secs, loudest))
             settleIdle()
             return
@@ -687,7 +442,6 @@ final class Stripe: NSObject {
         sending(true)
         // Esc while it is written down or styled: the action is cancelled, nothing is typed
         escape = HotKey(code: UInt32(kVK_Escape), id: 2) { [weak self] in self?.cancelProcessing() }
-        dot.color = Ink.amber
         say("writing it down…", Ink.amber)
         let hear = HearEngine.current, styleChosen = StyleEngine.current, textMode = TextMode.current
         let byVoice = voiceTake
@@ -732,10 +486,9 @@ final class Stripe: NSObject {
                     appendLog("failed (\(hear.title)): \(why)")
                     guard !gone else { return }
                     self.escape = nil
-                    self.busy = false; self.sending(false); self.dot.color = Ink.red
-                    self.say(why, Ink.red, tip: "⚙ → History: this take waits there with its audio for Re-transcribe")
+                    self.busy = false; self.sending(false);
+                    self.say(why, Ink.red)
                     if self.settings?.window.isVisible == true { self.settings?.history.reload() }
-                    self.hideSoon(after: 5)
                 }
                 return
             }
@@ -786,7 +539,6 @@ final class Stripe: NSObject {
                 // TEST MODE (request 17: tested by Claude with artificial speech while Marko works): `defaults write
                 // com.mantra.markotranscribe testNoTyping -bool true` keeps the words out of the app in front; history and log only
                 if UserDefaults.standard.bool(forKey: "testNoTyping") {
-                    self.dot.color = Ink.green
                     self.say(String(format: "test: %d words, not typed · %.1f + %.1f s", n, tHear, tStyle) + route + (moved.map { " · key moved: \($0)" } ?? ""), Ink.green)
                     appendLog("test, not typed: \(final)")
                     History.mark(entry.id, landed: "not typed (test)")
@@ -809,32 +561,16 @@ final class Stripe: NSObject {
                     if let el = Typer.lastField { Learner.note(final, element: el, lang: lang) }      // v50: what he corrects in it is learned
                     let how = landing == .typed ? "typed" : "pasted"
                     if let warning {
-                        self.dot.color = Ink.amber
                         self.say("\(how): \(warning)", Ink.amber)
                     } else if let moved {
-                        self.dot.color = Ink.amber                   // the ring moved: said once (quota-and-fallback.md rule 5)
                         self.say(String(format: "%@ %d words · %.1f + %.1f s", how, n, tHear, tStyle) + route + " · key moved: " + moved, Ink.amber)
                     } else {
-                        self.dot.color = Ink.green
                         self.say(String(format: "%@ %d words · %.1f + %.1f s", how, n, tHear, tStyle) + route, Ink.green)
                     }
-                    self.hideSoon()
                     self.settleIdle()
                 }
                 appendLog("heard (\(hear.title), route \(said.route ?? "-"), \(String(format: "%.1f", tHear)) s): \(words)\n  styled (\(style.title), \(String(format: "%.1f", tStyle)) s): \(final)")
             }
-        }
-    }
-
-    // MARK: the gear
-    // v12 (Marko, 8.11.2026: "remove from drop down menus options. It must be very simple inside settings ... a gear icon
-    // settings is opening up"): the gear on the pill opens ⚙ straight away; the models are chosen there, nothing drops down.
-
-    @objc func typeAgain() {
-        guard !lastText.isEmpty else { return }
-        Typer.insert(lastText) { l in
-            if l == .nowhere { self.notLanded("did not land") }
-            else { self.say((l == .typed ? "typed" : "pasted") + " again", Ink.green) }
         }
     }
 
@@ -845,7 +581,7 @@ final class Stripe: NSObject {
 
     func openSettings(tab: Int) {
         if settings == nil {
-            settings = SettingsWindow(onChange: { [weak self] in self?.bindHotkey(); self?.refresh(); self?.ready() }) { [weak self] text in
+            settings = SettingsWindow(onChange: { [weak self] in self?.bindHotkey(); self?.ready() }) { [weak self] text in
                 self?.lastText = text
                 Typer.insert(text) { l in if l == .nowhere { self?.notLanded("did not land") } }
             }
@@ -853,75 +589,15 @@ final class Stripe: NSObject {
         settings?.show(tab: tab)
     }
 
-    // MARK: minimize (as Connection Keeper: in Command-Tab and the Dock only while hidden)
-
-    @objc func minimizeStripe() {
-        minimizedFrame = panel.frame
-        panel.orderOut(nil)               // v37: the app stays a menu-bar app (no Dock icon); the menu-bar item brings the blob back
-    }
-
-    // F1 brings the stripe back to its place without taking the front from the app he is typing into.
-    func showQuietly() {
-        guard let f = minimizedFrame else { return }
-        minimizedFrame = nil
-        panel.setFrame(f, display: true)
-        ensureOnScreen("show")
-        followTyping()
-        NSApp.setActivationPolicy(.accessory)
-        NSApp.unhideWithoutActivation()
-        panel.orderFrontRegardless()
-    }
-
-    // The stripe comes up on the display he is typing on, at the same place it has there (request 13).
-    // v20 (Marko, 31.10.2026: "When after hide is turned off, then the blob is always in the same fixed position"): with
-    // the tick off it never moves by itself; only his drag moves it, and that place is remembered (Place.save)
-    func followTyping() {
-        guard Prefs.autoHide else { return }
-        guard let s = typingScreen() else { return }
-        let here = NSScreen.screens.first { $0.frame.contains(NSPoint(x: panel.frame.midX, y: panel.frame.maxY - 1)) }
-        if here == s { return }
-        panel.setFrameOrigin(Place.origin(on: s, size: panel.frame.size))
-    }
-
-    // Three seconds after the take is typed or thrown away (five after an error, twelve when the text did not land), the
-    // pill goes, as the Claude blob's does (request 10: "f1 again hides it after 2 second delay ... esc same"; v12: one
-    // second; v15, Marko 31.10.2026: "It needs to have 3 seconds delay so I can still click on something when I stop
-    // transcribing"). After STYLE it does not go at all: only ✕ sends it away.
-    func hideSoon(after secs: Double = 3) {
-        guard Prefs.autoHide, !pinned, !VoiceWords.enabled else { return }   // v22: voice activation keeps the blob in sight
-        hideToken += 1
-        let token = hideToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + secs) { [weak self] in
-            guard let self, Prefs.autoHide, !VoiceWords.enabled, token == self.hideToken, !self.busy, !self.recorder.recording, !self.pinned, self.minimizedFrame == nil else { return }
-            // v16: he has the mouse on the blob (hover, grab, click) or ⚙ is open: it stays, and goes 1.5 s after he lets go
-            let m = NSEvent.mouseLocation
-            if self.panel.frame.insetBy(dx: -8, dy: -8).contains(m) || self.settings?.window.isVisible == true
-                || Magnet.shared.display?.frame.insetBy(dx: -8, dy: -8).contains(m) == true {
-                self.hideSoon(after: 1.5); return
-            }
-            self.unlanded = false
-            self.refresh()
-            self.minimizeStripe()
-        }
-    }
-
-    // THE TEXT DID NOT LAND (request 11, request 14: "if I click on error, it should copy what is not landing to the
-    // clipboard so I can manually paste it into the missing field"): the words above the pill are a button now, and the
-    // blue button copies too.
-    // v15 (Marko, 31.10.2026: "if transcription do not land, I need to have ... link, which is going to appear in the blob
-    // saying copy transcript"): the band ends in COPY TRANSCRIPT, underlined like a link.
+    // THE TEXT DID NOT LAND: the status line says so until the next take; "Copy it" on the settings page (Dictate) puts it on the
+    // clipboard (v100: until then COPY on the floating bar, and the first click on the menu-bar item)
     func notLanded(_ text: String) {
-        dot.color = Ink.amber
-        // v17: the blob stays and waits (no hiding) until COPY or ✕ (Marko, 31.10.2026: "this blob will not disappear,
-        // it will wait for action. and then I simply can press copy")
-        say(text + " · press COPY", Ink.amber, tip: "COPY puts it on the clipboard, then ⌘V where you want it\n\n" + lastText)
+        say(text + " · click: COPY IT", Ink.amber)
         unlanded = true
-        pinned = true
-        hideToken += 1
-        refresh()
     }
 
-    // STYLE (v15): his prompt (the correction's rules and his additions) rewrites text in place. The blob stays.
+    // STYLE (v15): his prompt (the correction's rules and his additions) rewrites text in place. v100: its button went
+    // with the floating bar; "Fix grammar and style" on the settings page does this work, and the hook `.style` still runs this one.
     // v19 (Marko, 31.10.2026: "this styling works always. I can click anywhere where there is a text box in the screen and
     // it will correct styling"): the text box he clicked into, in any app (Restyle, Hands.swift): its selection, else the
     // words this app typed last when they are there, else its whole text; its own Claude (⚙ "The STYLE button", Haiku by
@@ -934,25 +610,11 @@ final class Stripe: NSObject {
     // successful, it become green and then grey ... No blockage of the app whatsoever."): the main thread only flips colours.
     // Looking for the box (AX, each call bounded to 0.6 s) is given 2 s in all; the styling request and the write back run
     // off the main thread too (12 s for the engine, 2 s for the write). Yellow while it works, green 1 s or red 1.5 s, grey.
-    /// the colour the STYLE button shows now (nil = its resting colour)
-    var styleFlash: NSColor?
-    private var styleToken = 0
 
-    func styleDone(_ ok: Bool, _ text: String, tip: String? = nil) {
+    func styleDone(_ ok: Bool, _ text: String) {
         styling = false
         appendLog("STYLE \(ok ? "done" : "NOT done"): \(text)")     // v66: never silent
-        let c = ok ? Ink.green : Ink.red
-        dot.color = ok ? Ink.green : Ink.red
-        say(text, c, tip: tip)
-        styleFlash = c
-        styleToken += 1
-        let token = styleToken
-        refresh()
-        DispatchQueue.main.asyncAfter(deadline: .now() + (ok ? 1.0 : 1.5)) { [weak self] in
-            guard let self, token == self.styleToken, !self.styling else { return }
-            self.styleFlash = nil
-            self.refresh()
-        }
+        say(text, ok ? Ink.green : Ink.red)
     }
 
     /// run work off the main thread and wait at most `secs` for it; nil when it did not finish (it is left to end alone)
@@ -970,18 +632,11 @@ final class Stripe: NSObject {
     // StyleChain (Opus, then Groq), every outcome is logged, and the button becomes UNDO for 30 s after a text was changed.
     private var undoState: (target: Restyle.Target, original: String, styled: String, at: Date)?
 
-    private func setUndo(_ on: Bool) {
-        face.style.text = on ? "UNDO" : "STYLE"
-        face.style.axLabel = on ? "Undo the last style" : "STYLE"
-        refresh()
-    }
-
     @objc func stylePressed() {
         if styling { return }
         if let u = undoState {
             undoState = nil
             if Date().timeIntervalSince(u.at) < 30 { undoStyle(u); return }
-            setUndo(false)
         }
         if recorder.recording { say("STYLE works on text already written: send this take first", Ink.amber); return }
         if busy { say("still writing the last take down: STYLE after it", Ink.amber); return }
@@ -989,25 +644,19 @@ final class Stripe: NSObject {
             // MANTRA_MANIFEST swift-apps.md, PERMISSIONS: the system's own request once, then straight to the page
             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-            dot.color = Ink.amber
             say("PERMISSIONS: STYLE needs Accessibility (System Settings is open)", Ink.amber)
             appendLog("STYLE: no Accessibility permission")
             return
         }
         styling = true
-        pinned = true
-        hideToken += 1
-        styleToken += 1
-        styleFlash = WaveView.yellow
         say("STYLE: looking for a text box…", Ink.amber)
-        refresh()
         let last = lastText, lastL = lastLang
         let first = StyleButtonEngine.current
         let mode: TextMode = TextMode.current == .plain ? .styleCorrect : TextMode.current      // v66: ——— does not refuse a press
         if TextMode.current == .plain {
             appendLog("STYLE: pressed with text mode ——— (\(HearEngine.current.lang)): a press styles anyway, as S+C")
         }
-        // the focus is read at the press: the blob never takes it (a non-activating panel)
+        // the focus is read at the press: nothing of this app takes it
         DispatchQueue.global().async { [weak self] in
             let found = Stripe.bounded(2.5) { Restyle.find(lastTyped: last) }
             DispatchQueue.main.async { [weak self] in
@@ -1048,11 +697,11 @@ final class Stripe: NSObject {
                         }
                         appendLog("STYLE (\(by)) on \(target?.what ?? "the last take"), \(target.map { Restyle.role($0.field) } ?? "no field"): \(source)\n  styled: \(styled)")
                         let n = styled.split(whereSeparator: { $0 == " " || $0 == "\n" }).count
-                        if styled == source { self.styleDone(true, "nothing to correct · \(by) · ✕ closes"); return }
+                        if styled == source { self.styleDone(true, "nothing to correct · \(by)"); return }
                         func offerUndo() {
-                            if let t = target { self.undoState = (t, source, styled, Date()); self.setUndo(true)
+                            if let t = target { self.undoState = (t, source, styled, Date())
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
-                                    if let u = self?.undoState, u.styled == styled { self?.undoState = nil; self?.setUndo(false) } } }
+                                    if let u = self?.undoState, u.styled == styled { self?.undoState = nil } } }
                         }
                         switch written {
                         case .replaced:
@@ -1079,7 +728,6 @@ final class Stripe: NSObject {
 
     /// the original text put back where the styled text went (30 s after a styling)
     private func undoStyle(_ u: (target: Restyle.Target, original: String, styled: String, at: Date)) {
-        setUndo(false)
         styling = true
         say("UNDO: putting the original back…", Ink.amber)
         DispatchQueue.global().async {
@@ -1100,89 +748,23 @@ final class Stripe: NSObject {
         }
     }
 
-    /// v19: the styled text that could not be written goes on the clipboard, COPY green while it waits for ⌘V
+    /// v19: the styled text that could not be written goes on the clipboard, for ⌘V
     func toClipboard(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        copying = true
-        refresh()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.copying = false; self?.refresh() }
     }
 
     @objc func copyLast() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(lastText, forType: .string)
-        let waited = unlanded
+        toClipboard(lastText)
         unlanded = false
-        copying = true
-        refresh()
         say("copied: ⌘V where you want it", Ink.green)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.copying = false; self?.refresh() }
-        if waited { pinned = false }
-        hideSoon()
+        settleIdle()
     }
 
-    /// COPY is working (v17): green for a moment while the words go on the clipboard
-    var copying = false
-
-    @objc func copyPressed() {
-        if lastText.isEmpty { say("nothing to copy yet: dictate first", Ink.amber); return }
-        copyLast()
-    }
-
-    // v22 (Marko, 31.10.2026: "Only function of the clicking is to push this line at the bottom of blob or at the top"):
-    // a short click on the line flips it, nothing else (COPY copies, ⚙ → History opens the history). The pill stays where
-    // it is on screen: the panel moves by the line's height the other way.
-    // v17: the strip follows the half of the screen the blob is in: upper half, strip below the pill; lower half, above
-    func flipStrip() {
-        let below = BlobPanel.upperHalf(panel.frame)
-        guard below != Prefs.lineBelow else { return }
-        Prefs.lineBelow = below
-        face.placeLine(below: below, animated: true)
-    }
-
-    @objc func statusClicked() {
-        if Magnet.shared.detached || Prefs.barInMenu { return }          // v27: the flip belongs to the attached strip
-        Prefs.lineBelow.toggle()
-        face.placeLine(below: Prefs.lineBelow)
-        var o = panel.frame.origin
-        o.y += Prefs.lineBelow ? -LINE_H : LINE_H
-        panel.setFrameOrigin(o)
-    }
-
-    // v22, THE METER WITH VOICE ACTIVATION (Marko, 31.10.2026: "this spectral meter is always running, but only in
-    // different colors ... yellow and when it starts to transcribe it's green"): the listener's own bands, yellow while
-    // it waits for the start word; green while a take records (the take's bands, showListening) and while it is written
-    // down. 15 frames a second while waiting (less drawing than the take's 24).
-    var voiceTick: Timer?
-    func voiceMeter() {
-        voiceTick?.invalidate(); voiceTick = nil
-        guard VoiceWords.enabled, voice.running, !recorder.recording else {
-            if !recorder.recording { face.wave.color = WaveView.white }
-            return
-        }
-        voiceTick = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] _ in
-            guard let self, self.minimizedFrame == nil else { return }
-            self.face.wave.color = self.busy ? Ink.green : WaveView.yellow
-            self.face.wave.moving = true
-            self.face.wave.take(self.voice.bands.db)
-        }
-    }
-
-    /// the tick in ⚙ changed: the listener and the meter follow; with voice activation the blob stays in sight
+    /// the tick in ⚙ changed: the listener follows
     func voiceChanged() {
         voice.restart()
-        voiceMeter()
         if !recorder.recording && !busy { ready() }
-    }
-
-    func restoreStripe() {
-        guard let f = minimizedFrame else { return }
-        minimizedFrame = nil
-        panel.setFrame(f, display: true)
-        ensureOnScreen("restore")
-        panel.orderFrontRegardless()
-        NSApp.setActivationPolicy(.accessory)
     }
 }
 
@@ -1196,8 +778,6 @@ func appendLog(_ s: String) {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    // A hidden launch (the star at login) starts the app hidden, and macOS announces no hide for that: look once it has
-    // finished launching, and again a moment later.
     func applicationDidFinishLaunching(_ n: Notification) {
         TakeMark.set(false)          // v26: a mark left by a crash never holds the voice
         // v72: the microphone and the speaker are the Mac's own (kit system-audio). The old per-app choices (INPUT pinned to the
@@ -1220,20 +800,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.global().async { KeyImporter.loadFamous(); Frankfurt.syncKeys() }     // v20: the keys go to the relay, write only
         Duck.up(force: true)         // v3: speakers left at 6 % by a crash go back to their level
         Updater.checkAtStart()       // v16: asks "Do you want to update?" when a newer release is Latest
-        for delay in [0.3, 2.0, 5.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard NSApp.isHidden, stripe.minimizedFrame == nil else { return }
-                NSApp.unhideWithoutActivation()
-                stripe.panel.orderFrontRegardless()
-            }
-        }
     }
 
-    // closing a window leaves the app ON; the star's open (a reopen) brings the stripe back (Marko, 19.10.2026)
+    // closing a window leaves the app ON; the star's open (a reopen) opens the settings page (v100)
     func applicationWillTerminate(_ n: Notification) { stripe.releaseKeys(); Duck.up(force: true); TakeMark.set(false); LocalModel.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if stripe.minimizedFrame != nil { stripe.showQuietly() } else { stripe.panel.orderFrontRegardless() }
+        MenuDisplay.shared.openPage()
         return false
     }
 }
@@ -1404,8 +977,8 @@ if CommandLine.arguments.contains("--selftest") {
     t("correct: a grammar fix is accepted", Correct.check("i dont no what to do about the the mixer on friday", "I don't know what to do about the mixer on Friday.", .grammar) == nil)
     let (crep, _) = Correct.process("  i dont no what to do about the the mixer on friday \n", .grammar, steps: [StyleChain.Step(name: "T", seconds: 1) { _ in .success("I don't know what to do about the mixer on Friday.") }], bound: { _, w in w() })
     t("correct: white space around the selection is kept", crep.styled == "  I don't know what to do about the mixer on Friday. \n")
-    t("blob: a frame below the screen is not on screen", !Place.onScreen(NSRect(x: 692, y: -177, width: 554, height: 40), screens: [NSRect(x: 0, y: 0, width: 2560, height: 1440)]))
-    t("blob: a frame inside the screen is", Place.onScreen(NSRect(x: 692, y: 100, width: 554, height: 40), screens: [NSRect(x: 0, y: 0, width: 2560, height: 1440)]))
+    t("window: a frame below the screen is not on screen", !Place.onScreen(NSRect(x: 692, y: -177, width: 554, height: 40), screens: [NSRect(x: 0, y: 0, width: 2560, height: 1440)]))
+    t("window: a frame inside the screen is", Place.onScreen(NSRect(x: 692, y: 100, width: 554, height: 40), screens: [NSRect(x: 0, y: 0, width: 2560, height: 1440)]))
     // the walk, with mocked providers (no network)
     let now: StyleChain.Bound = { _, work in work() }
     func step(_ n: String, _ r: Result<String, EngineError>) -> StyleChain.Step { StyleChain.Step(name: n, seconds: 1) { _ in r } }
@@ -1494,9 +1067,8 @@ if CommandLine.arguments.contains("--selftest") {
         try? FileManager.default.removeItem(at: hdir)
     }
     for (name, ok) in SettingsFind.selfTests() { t("settings search: " + name, ok) }       // v91
-    let keyLines = HotKey.lines(en: "F5", hr: "F6"), keyCard = MenuDisplay().hoverContent()        // v93: both keys, from the settings
-    t("hover: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") } && HotKey.hint(en: "F5", hr: "F6") == "Press F5 for English or F6 for Croatian, and talk")
-    t("hover: the card shows the keys set now", keyCard.what == HotKey.hint() && Array(keyCard.lines.prefix(2)) == HotKey.lines())
+    let keyLines = HotKey.lines(en: "F5", hr: "F6")        // v93: both keys, from the settings
+    t("keys: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") } && HotKey.hint(en: "F5", hr: "F6") == "Press F5 for English or F6 for Croatian, and talk")
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
@@ -1657,22 +1229,6 @@ if let i = CommandLine.arguments.firstIndex(of: "--test-voice-live"), i + 1 < Co
     print("listener running:", v.running)
     RunLoop.main.run(until: Date().addingTimeInterval(1))
     let idle = CommandLine.arguments.contains("idle")       // idle: the listener alone, as when no take is recording
-    // meter: the blob's yellow meter drawn at 15 fps in a non-activating panel on the MacBook's own screen (never the
-    // BenQ, never the focus), as with voice activation on
-    var meterPanel: NSPanel?
-    if CommandLine.arguments.contains("meter") {
-        let screen = NSScreen.screens.first { $0.localizedName.contains("Built-in") } ?? NSScreen.screens.first!
-        let p = NSPanel(contentRect: NSRect(x: screen.visibleFrame.minX + 20, y: screen.visibleFrame.minY + 20, width: PANEL_W, height: PILL_H + LINE_H),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.level = .statusBar; p.backgroundColor = .clear; p.isOpaque = false
-        let f = PillFace(close: {}, lang: {}, pause: {}, style: {}, copy: {}, gear: {}, send: {})
-        f.line.stringValue = "TEST: THE VOICE METER"
-        f.wave.color = WaveView.yellow; f.wave.moving = true
-        p.contentView = f; p.orderFrontRegardless()
-        Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { _ in f.wave.take(v.bands.db) }
-        meterPanel = p
-        print("meter on", screen.localizedName)
-    }
     print("recorder started:", idle ? false : rec.start())
     RunLoop.main.run(until: Date().addingTimeInterval(secs))
     let b1 = v.buffers
@@ -1684,7 +1240,6 @@ if let i = CommandLine.arguments.firstIndex(of: "--test-voice-live"), i + 1 < Co
     let pct = { (q: Double) -> Float in lv.isEmpty ? -160 : lv[min(lv.count - 1, Int(Double(lv.count) * q))] }
     print("listener buffers: \(b1) · recognizer woken \(v.tasks)× · levels dBFS 10/50/90 %: \(Int(pct(0.1)))/\(Int(pct(0.5)))/\(Int(pct(0.9))) · take file: \(size) bytes · commands: \(heard)")
     if let file { try? FileManager.default.removeItem(at: file) }
-    meterPanel?.orderOut(nil)
     v.stop()
     exit(0)
 }
@@ -1736,40 +1291,9 @@ if let i = CommandLine.arguments.firstIndex(of: "--panel-shot"), i + 1 < Command
     RunLoop.main.run()
 }
 
-// --bands <audio>: the pill's meter numbers for a recording (Pill.swift), no microphone, no window
+// --bands <audio>: the microphone's eleven bands for a recording (MicBands.swift), no microphone, no window
 if let i = CommandLine.arguments.firstIndex(of: "--bands"), i + 1 < CommandLine.arguments.count {
     MicBands.printBands(URL(fileURLWithPath: CommandLine.arguments[i + 1]))
-    exit(0)
-}
-
-// --pill-shot <dir>: the pill drawn off screen in its three faces (ready, listening, writing down), never on his screen
-if let i = CommandLine.arguments.firstIndex(of: "--pill-shot"), i + 1 < CommandLine.arguments.count {
-    _ = NSApplication.shared
-    let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
-    let white = NSColor(white: 1, alpha: 0.75)
-    func shot(_ name: String, _ line: String, _ colour: NSColor, send: String, pause: Bool, db: [Double]?, styling: Bool = false, copying: Bool = false,
-              autoCorrect: Bool = true, unlanded: Bool = false,
-              wave: NSColor = WaveView.white, below: Bool = false) {
-        let f = PillFace(close: {}, lang: {}, pause: {}, style: {}, copy: {}, gear: {}, send: {})
-        f.wave.color = wave; f.placeLine(below: below)
-        f.line.stringValue = line; f.line.textColor = colour
-        f.lang.text = "AUTO"; f.engine.text = "GROQ V3"; f.mode.text = "S+C"; f.send.symbol = send; f.pause.live = pause; f.light(autoCorrect: autoCorrect, styling: styling, unlanded: unlanded, copying: copying)
-        f.wave.moving = db != nil; f.wave.take(db)
-        try? f.png()?.write(to: dir.appendingPathComponent(name))
-    }
-    shot("1-ready.png", "F1 TO TALK · WHISPER TURBO AUTO · AUTO CORRECT: CLAUDE HAIKU", white, send: "mic.fill", pause: false, db: nil)
-    shot("2-listening.png", "● 0:07 · WHISPER TURBO AUTO · AUTO CORRECT: CLAUDE HAIKU", Ink.red, send: "arrow.up", pause: true,
-         db: [-40, -30, -24, -22, -26, -30, -34, -40, -46, -52, -60])
-    shot("3-writing.png", "⠹ writing it down…", Ink.amber, send: "ellipsis", pause: false, db: nil)
-    shot("4-not-landed.png", "12 words did not land · press COPY", Ink.amber, send: "mic.fill", pause: false, db: nil, unlanded: true)
-    shot("5-styled.png", "styled: 12 words replaced · ✕ closes", Ink.green, send: "mic.fill", pause: false, db: nil)
-    shot("6-styling.png", "styling (Claude Haiku)…", Ink.amber, send: "ellipsis", pause: false, db: nil, styling: true)
-    shot("7-copied.png", "copied: ⌘V where you want it", Ink.green, send: "mic.fill", pause: false, db: nil, copying: true)
-    let voiceDB: [Double] = [-50, -44, -38, -36, -40, -46, -50, -54, -58, -62, -66]
-    shot("8-voice-waiting.png", "SAY \"LISTEN\" · F1 TO TALK · WHISPER TURBO AUTO", white, send: "mic.fill", pause: false, db: voiceDB, wave: WaveView.yellow)
-    shot("9-voice-take.png", "● 0:04 · WHISPER TURBO AUTO · SAY \"SEND\"", Ink.red, send: "arrow.up", pause: true, db: [-40, -30, -24, -22, -26, -30, -34, -40, -46, -52, -60], wave: Ink.green)
-    shot("11-no-auto-correct.png", "F1 TO TALK · WHISPER TURBO AUTO", white, send: "mic.fill", pause: false, db: nil, autoCorrect: false)
-    shot("10-line-below.png", "F1 TO TALK · WHISPER TURBO AUTO · AUTO CORRECT: CLAUDE HAIKU", white, send: "mic.fill", pause: false, db: nil, below: true)
     exit(0)
 }
 
@@ -1814,14 +1338,14 @@ if CommandLine.arguments.contains("--history-recover") {
 // v81 NOTHING BUT A PLAIN START BECOMES THE APP. Every command-line option above ends with exit; one that arrives here was
 // misspelled or had wrong values (the case of 15.12.2026). It prints that and exits; it never starts a second app.
 do {
-    let appOptions: Set<String> = ["--take", "--crash-test", "--hovercard-shot"]         // options of a (test) start of the app itself
+    let appOptions: Set<String> = ["--take", "--crash-test"]         // options of a (test) start of the app itself
     let options = CommandLine.arguments.dropFirst().filter { $0.hasPrefix("--") }
     if let bad = options.first(where: { !appOptions.contains($0) }) {
         FileHandle.standardError.write(Data("\(bad): not an option of \(APP_NAME), or its values are wrong or missing. Nothing was started.\n".utf8))
         exit(2)
     }
     // ONE COPY: a second start never takes over from the running app. A copy that is on its way out (an update, a quit) gets
-    // a moment to leave; a running one is brought forward (its blob shows, as a click on the star does) and this start ends.
+    // a moment to leave; a running one is brought forward (its settings page opens, as a click on the star does) and this start ends.
     let me = ProcessInfo.processInfo.processIdentifier
     func others() -> [NSRunningApplication] {
         NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.mantra.voicetotext")
@@ -1832,7 +1356,7 @@ do {
     if let first = others().first {
         appendLog("second start refused: \(APP_NAME) is already running (pid \(first.processIdentifier)); it stays, this start ends")
         if options.isEmpty {
-            if let u = first.bundleURL { NSWorkspace.shared.open(u) }                    // a reopen for the running copy: its blob comes forward
+            if let u = first.bundleURL { NSWorkspace.shared.open(u) }                    // a reopen for the running copy: its settings page opens
             exit(0)
         }
         FileHandle.standardError.write(Data("\(APP_NAME) is already running (pid \(first.processIdentifier)); a test start (\(options.joined(separator: " "))) would take F1 from it. Nothing was started.\n".utf8))

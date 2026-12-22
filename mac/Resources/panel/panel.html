@@ -147,7 +147,6 @@
     <a class="mp-link" onclick="send('dictionary')">Dictionary</a>
     <a class="mp-link" onclick="send('history')">History</a>
     <a class="mp-link" onclick="send('settings')">Settings</a>
-    <a class="mp-link" id="blob" onclick="send('blob')">Show the blob</a>
     <a class="mp-link" onclick="send('update')">Check for update</a>
     <a class="mp-link quit" onclick="send('quit')">Quit</a>
   </div>
@@ -222,7 +221,6 @@ function draw(s){
   $("listM").innerHTML = ((s.mic && s.mic.list)||[]).map(function(d){
     return '<div class="opt'+(d.on?" on":"")+'" onclick="send(\'mic\',\''+esc(d.uid)+'\')">'+esc(d.name)+(d.virtual?" (virtual)":"")+'</div>'; }).join("");
   sw("swT", s.suggestions);
-  $("blob").textContent = s.blob ? "Hide the blob" : "Show the blob";
   // statistics
   var t = s.stats || {};
   $("stT").textContent = t.today == null ? "–" : t.today; $("stW").textContent = t.words == null ? "–" : t.words; $("stK").textContent = t.week == null ? "–" : t.week;
