@@ -335,3 +335,9 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - A window-less menu app has no Edit menu, so Cmd+C / V / X / A / Z must be passed on in the web view (SettingsWebView).
 - A new NSWindow must be added to .github/ci/no_centre_status.sh, and that file committed too.
 - Never keep "vN backup.app": it has the same bundle id and macOS may open it (v83 ran on 22.12.2026 while v86 was installed).
+
+## v89-v90 (22.12.2026): the Retranscribe tab
+- A result is stored beside the take's text and becomes the text only by "keep": a pointer (`kept`) and a list of steps in the entry give undo without a second copy.
+- The kept audio is Apple Lossless in a CAF: only WebKit plays it. The door makes a WAV; the page fetches it whole and plays a blob, so no Range answers are needed. WKWebView needs mediaTypesRequiringUserActionForPlayback = [] because play() comes after a fetch.
+- A mark like "noisy" is set from his own takes (measure them, numbers only), and the test clip is made to fit the mark, never the mark to the clip.
+- Look at the real window: the white scrollbar was only there, not in Chrome off-screen.
