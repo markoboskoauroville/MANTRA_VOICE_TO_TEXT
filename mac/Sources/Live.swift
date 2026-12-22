@@ -7,6 +7,7 @@
 // Switch: `defaults write com.mantra.voicetotext sendWhileTalking -bool false` = as v94 (also off with "cut at pauses" off).
 import AVFoundation
 import Foundation
+import Network
 
 enum Live {
     static var on: Bool { UserDefaults.standard.object(forKey: "sendWhileTalking") as? Bool ?? true }
@@ -67,71 +68,99 @@ final class Resampler {
     }
 }
 
-/// one request of the live endpoint: opened when the voice starts, fed while it goes on, finished at a pause or at release
+/// one request of the live endpoint: opened when the voice starts, fed while it goes on, finished at a pause or at release.
+/// v96: HTTP/1.1 with a chunked body on a connection of our own. URLSession with a body stream (v95, never installed) got no
+/// answer on any test clip, while the same bytes by curl were answered in 0.4 s.
 final class LiveRequest {
-    private static let session: URLSession = {
-        let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 60; c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: c)
-    }()
     let key: KeyEntry
-    private let out: OutputStream
-    private let queue = DispatchQueue(label: "vox-live")       // the writes may wait for the line: never on the microphone's queue
+    private let line: NWConnection
+    private let queue = DispatchQueue(label: "vox-live")       // resampling, sending and receiving: never on the microphone's queue
     private let answered = DispatchGroup()
     private let resampler: Resampler
-    private var task: URLSessionDataTask?
-    private var answer: Ring.Outcome<String>?
-    private var broken = false                                  // only on `queue`
+    private var answer: Ring.Outcome<String>?                  // written once on `queue`, read after `answered`
+    private var got = Data(), over = false, up = 0
 
     init?(rate: Double) {
-        guard let k = Ring.order(.assemblyai).first, let r = Resampler(rate: rate) else { return nil }
-        var i: InputStream?, o: OutputStream?
-        Stream.getBoundStreams(withBufferSize: 1 << 18, inputStream: &i, outputStream: &o)
-        guard let i, let o else { return nil }
-        key = k; out = o; resampler = r
-        var req = Live.request(Live.base + "/live", key: k.key)
-        req.httpBodyStream = i
+        guard let k = Ring.order(.assemblyai).first, let r = Resampler(rate: rate), let url = URL(string: Live.base + "/live"), let host = url.host else { return nil }
+        let tcp = NWProtocolTCP.Options(); tcp.noDelay = true
+        key = k; resampler = r
+        line = NWConnection(host: NWEndpoint.Host(host), port: .https, using: NWParameters(tls: NWProtocolTLS.Options(), tcp: tcp))
         answered.enter()
-        let bell = answered                                     // left even when nobody waits any more
-        task = LiveRequest.session.dataTask(with: req) { [weak self] data, resp, err in
-            let h = resp as? HTTPURLResponse
-            self?.answer = Ring.Outcome<String>.from((h?.statusCode ?? 0, data ?? Data(), h?.allHeaderFields ?? [:], err?.localizedDescription), Live.text)
-            bell.leave()
-        }
-        out.open()
-        task?.resume()
-        write(Live.head(["language_codes": ["en"], "sample_rate": 16000, "channels": 1], mime: "audio/pcm"))
-    }
-    deinit { task?.cancel() }
-
-    private func write(_ make: @autoclosure @escaping () -> Data) {
-        queue.async { [self] in
-            guard !broken else { return }
-            let d = make()
-            d.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-                guard let p = raw.bindMemory(to: UInt8.self).baseAddress else { return }
-                var at = 0
-                while at < d.count {
-                    let n = out.write(p + at, maxLength: d.count - at)
-                    if n <= 0 { broken = true; return }
-                    at += n
-                }
+        line.stateUpdateHandler = { [weak self] st in
+            switch st {
+            case .failed(let e), .waiting(let e): self?.end(status: 0, body: "network: \(e.localizedDescription)", headers: [:])
+            default: break
             }
         }
+        var h = "POST \(url.path) HTTP/1.1\r\nHost: \(host)\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n"
+        for (n, v) in Live.request(url.absoluteString, key: k.key).allHTTPHeaderFields ?? [:] { h += "\(n): \(v)\r\n" }
+        line.start(queue: queue)
+        raw(Data((h + "\r\n").utf8))
+        raw(LiveRequest.chunk(Live.head(["language_codes": ["en"], "sample_rate": 16000, "channels": 1], mime: "audio/pcm")))
+        read()
     }
-    func send(_ s: [Float]) { let r = resampler; write(r.push(s)) }
+    deinit { line.stateUpdateHandler = nil; line.cancel(); if !over { answered.leave() } }
+
+    static func chunk(_ d: Data) -> Data { d.isEmpty ? Data() : Data((String(d.count, radix: 16) + "\r\n").utf8) + d + Data("\r\n".utf8) }
+    private func raw(_ d: Data) {
+        guard !d.isEmpty else { return }
+        line.send(content: d, completion: .contentProcessed { [weak self] e in if e == nil { self?.up += d.count } })     // refused in the middle: the answer is waiting
+    }
+    func send(_ s: [Float]) { queue.async { [self] in if !over { raw(LiveRequest.chunk(resampler.push(s))) } } }
     func finish() {
-        let r = resampler
-        write(r.push([], last: true) + Live.tail)
-        queue.async { [self] in out.close() }
+        queue.async { [self] in
+            if !over { raw(LiveRequest.chunk(resampler.push([], last: true)) + LiveRequest.chunk(Live.tail) + Data("0\r\n\r\n".utf8)) }
+        }
     }
-    func cancel() { task?.cancel(); queue.async { [self] in broken = true; out.close() } }
+    func cancel() { queue.async { [self] in end(status: 0, body: "network: cancelled", headers: [:]) } }
+
+    private func read() {
+        line.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] d, _, done, err in
+            guard let self, !self.over else { return }
+            if let d { self.got += d }
+            if let a = LiveRequest.parse(self.got, closed: done || err != nil) { self.end(status: a.status, body: a.body, headers: a.headers) }
+            else if done || err != nil { self.end(status: 0, body: "network: the connection was closed", headers: [:]) }
+            else { self.read() }
+        }
+    }
+    private func end(status: Int, body: String, headers: [AnyHashable: Any]) {          // on `queue`
+        guard !over else { return }
+        over = true
+        answer = Ring.Outcome<String>.from((status, Data(body.utf8), headers, status == 0 ? body : nil), Live.text)
+        line.cancel()
+        answered.leave()
+    }
+
+    /// a whole HTTP/1.1 answer (by length, by chunks, or up to the end of the connection); nil = more is to come
+    static func parse(_ d: Data, closed: Bool) -> (status: Int, headers: [AnyHashable: Any], body: String)? {
+        guard let gap = d.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+        let head = String(decoding: d[d.startIndex..<gap.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let first = head[0].split(separator: " ")
+        guard first.count > 1, let status = Int(first[1]) else { return nil }
+        var h: [String: String] = [:]
+        for l in head.dropFirst() { if let c = l.firstIndex(of: ":") { h[l[..<c].lowercased()] = l[l.index(after: c)...].trimmingCharacters(in: .whitespaces) } }
+        var rest = Data(d[gap.upperBound...])
+        if status == 100 { return parse(rest, closed: closed) }
+        if (h["transfer-encoding"] ?? "").lowercased().contains("chunked") {
+            var body = Data()
+            while let nl = rest.range(of: Data("\r\n".utf8)) {
+                let size = String(decoding: rest[rest.startIndex..<nl.lowerBound], as: UTF8.self).split(separator: ";").first.flatMap { Int($0, radix: 16) } ?? 0
+                if size == 0 { return (status, h, String(decoding: body, as: UTF8.self)) }
+                guard rest.distance(from: nl.upperBound, to: rest.endIndex) >= size + 2 else { return nil }
+                body += rest[nl.upperBound..<(nl.upperBound + size)]
+                rest = Data(rest[(nl.upperBound + size + 2)...])
+            }
+            return nil
+        }
+        if let n = h["content-length"].flatMap({ Int($0) }) { return rest.count >= n ? (status, h, String(decoding: rest.prefix(n), as: UTF8.self)) : nil }
+        return closed ? (status, h, String(decoding: rest, as: UTF8.self)) : nil
+    }
 
     /// the words, or why not; a key that was refused is put to rest as in the ring, so the next request takes the next one
     func wait() -> Result<String, EngineError> {
         guard answered.wait(timeout: .now() + Live.patience) == .success, let a = answer else {
-            cancel()
-            return .failure(EngineError(String(format: "no answer in %.0f s", Live.patience)))
+            defer { cancel() }
+            return .failure(EngineError(String(format: "no answer in %.0f s, %d KB sent, line %@", Live.patience, up / 1000, "\(line.state)")))
         }
         if UserDefaults.standard.integer(forKey: "testDropKeys") > 0 { return .failure(EngineError("connection lost (test)")) }
         switch a {

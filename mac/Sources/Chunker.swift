@@ -40,9 +40,9 @@ final class Chunker {
         var after: Double { self == .live ? 60 : 15 }          // s before the first short pause may cut
         var limit: Double { self == .live ? 110 : 40 }         // the live endpoint refuses 120 s
     }
-    static let shortPause = 0.4                                 // cut in its middle: 0.2 s of quiet on both sides
+    static let shortPause = 0.3                                 // cut in its middle: 0.15 s of quiet on both sides
     /// how much of the end is not sent yet, so that a cut can still fall there
-    static func hold(_ seconds: Double) -> Double { seconds < 58 ? 0 : seconds < 105 ? 0.2 : 2 }
+    static func hold(_ seconds: Double) -> Double { seconds < 58 ? 0 : seconds < 105 ? 0.15 : 2 }
     private let side = DispatchQueue(label: "vox-pieces", attributes: .concurrent)      // AssemblyAI's pieces do not wait for each other
     private var running = DispatchGroup()                       // a new one for each take: a thrown-away take holds up nobody
     private var mode = Mode.classic
@@ -119,6 +119,7 @@ final class Chunker {
         let db = 10 * log10(max(sum / Float(frame.count), 1e-12))
         // the room's floor follows the quietest frames, rises only slowly (0.5 dB a second)
         floorDB = db < floorDB ? db : min(floorDB + 0.01, db)
+        floorDB = max(floorDB, -75)                       // v96: digital silence is not a room, a pause must still count as one
         let threshold = min(-35, floorDB + 10)
         frameDBs.append(db); if frameDBs.count > 200 { frameDBs.removeFirst(frameDBs.count - 200) }
         if db > threshold {
@@ -338,6 +339,9 @@ final class Chunker {
             data += r.push([], last: true)
         }
         out.append(("2 s of 48 kHz become 2 s of 16 kHz (\(data.count / 2) samples)", abs(data.count / 2 - 32000) < 100))
+        let ok = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{\"tex\r\n8\r\nt\":\"a\"}\n\r\n0\r\n\r\n", len = "HTTP/1.1 401 No\r\nContent-Length: 2\r\n\r\n{}"
+        out.append(("the live answer is read in chunks and by length, half an answer waits",
+                    LiveRequest.parse(Data(ok.utf8), closed: false)?.body == "{\"text\":\"a\"}\n" && LiveRequest.parse(Data(ok.utf8).prefix(60), closed: false) == nil && LiveRequest.parse(Data(len.utf8), closed: false)?.status == 401))
         // the cuts of a long Croatian take: 90 s with a pause of 0.6 s every 10 s, no engine asked
         let c = Chunker()
         var cuts: [Double] = []
