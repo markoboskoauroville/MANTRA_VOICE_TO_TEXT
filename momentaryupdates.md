@@ -511,3 +511,9 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > Why was the wrong version run? Never keep two different versions on my computer, so I can only run the latest one.
 
 - **Status:** done: the v83 and v84 backups and every unpacked copy deleted; the star's row pointed at the app's old name and is corrected. After every install: `oneapp clean "Vox to Txt"`. NEVER a "vN backup.app" again.
+
+> Next thing is to fix my application Vox to Text. First of all, when I click on it, I want to have a dashboard to control it, which is not this small vertical stripe. I want that actually web page is opening up complete, and then it's organized in tabs. And then I can focus on each section of the program to control it. Especially, I need one section which retranscribe. So if there are noises as before and audio is recording in a backup, that means I can use different model to retranscribe, and I can also use a style correction and grammar correction on something which is already recorded. And after you do this, please assess the whole code and how this application work. I want that actual transcriptions are coming as fast as possible. And the benchmark is application I have here, WhisperFlow. We need to go to that speed with different models, and then you need to develop tactics how to come to this point. If using virtual machine helps, we do that. Please let's bring the Vox2Text to the next level with this suggestions.
+
+("box to text", "Vox2Text" = Vox to Txt; "WhisperFlow" = Wispr Flow.app. Plan: claude-code/briefs/2026-12-22-vox-dashboard-retranscribe-speed-strategy.md)
+
+- **Status:** V1, the dashboard in tabs, in work (v88); then V2 Retranscribe, V3 speed measured against Wispr Flow.
