@@ -1,17 +1,22 @@
 <!DOCTYPE html>
-<!-- v87 (Marko, 22.12.2026: "Please make a mini web settings page for it."): the settings of Vox to Txt, served by the app on
-     127.0.0.1:8865/settings (SettingsPage.swift). Look: the COPPER kit (mantra.css). Panels: MANTRA_MANIFEST modules/ui/panels.
-     A control names its setting in data-k; the page reads GET /api/state and writes POST /api/set {key, value}. -->
+<!-- v88 (Marko, 22.12.2026: "when I click on it, I want to have a dashboard to control it ... web page is opening up complete,
+     and then it's organized in tabs"): the settings page of v87 and the menu-bar panel of v85 in one page, served by the app on
+     127.0.0.1:8865/dashboard (SettingsPage.swift). Look: the COPPER kit (mantra.css). Panels: MANTRA_MANIFEST modules/ui/panels,
+     one layout per tab. The tab is the address (#text) and is remembered.
+     data-k = a setting: read from GET /api/state, written by POST /api/set {key, value}.
+     data-do = an action of the menu-bar panel (QuickPanel.perform): POST /api/do {action, value}; what it shows is state.live. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vox to Txt settings</title><link rel="icon" href="data:,">
+<title>Vox to Txt</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="/settings/mantra.css"><link rel="stylesheet" href="/settings/panels.css">
 <style>
-  body.mp{font-size:13px;line-height:1.4;padding:14px 16px 24px}
+  body.mp{font-size:13px;line-height:1.4;padding:18px 24px 28px;max-width:1180px;margin:0 auto}
   header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
   header .mp-eyebrow{flex:1;font-size:11px;letter-spacing:.28em}
   #state{font:600 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
   #state.rec{color:var(--ac2)} #state.off{color:var(--er)}
-  #tg{margin-bottom:12px}
+  #tabs{flex-wrap:wrap;gap:6px 0;font-size:12px;margin-bottom:16px}#tabs .mp-link{letter-spacing:.14em}
+  .tools{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}.tools>:first-child{flex:1}
+  [hidden]{display:none!important}
   .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
   @media(max-width:680px){.cols{grid-template-columns:1fr;gap:0}}
   .row{display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 0;border-top:1px solid #2f2820}
@@ -38,38 +43,126 @@
   .bs{display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}
   .st{display:flex}.st .mp-stat{flex:1}.st .mp-stat:first-child{border-left:0;padding-left:0}.st b{font-size:28px}.st span{color:var(--mu);font-size:11px}
   .pr{display:grid;grid-template-columns:1fr auto;gap:3px 10px;padding-top:6px;color:var(--mu)}.pr b{font-weight:500;color:var(--ink)}.pr .no{color:var(--fa)}
+  .big{width:100%;height:56px;justify-content:center;font-size:15px;letter-spacing:.14em;text-transform:uppercase}
+  .big .t{font-family:var(--mono);letter-spacing:.06em}.big .mp-pulse{width:11px;height:11px}
+  .big.rec{background:#1b140d;color:var(--ac2);border-color:var(--ac2)}.big[disabled]{opacity:.55;cursor:default}
+  .sub{display:flex;justify-content:space-between;gap:10px;color:var(--mu);font-size:12px;margin-top:9px}
+  .act{display:flex;width:100%;justify-content:space-between;height:36px;align-items:center;margin-top:8px}.act:first-child{margin-top:0}
+  .b[disabled],.act[disabled]{opacity:.45;cursor:default;border-color:var(--ln);color:var(--ink)}
+  .mp-switch[disabled]{opacity:.6;cursor:default}
+  .note{margin-top:9px;color:var(--mu);font-size:12px}.note:empty{display:none}.note.bad{color:var(--er)}.note.good{color:var(--ok)}
+  .take{display:flex;width:100%;gap:12px;align-items:baseline;padding:7px 8px;border:0;border-radius:8px;background:none;color:var(--ink);font:13px var(--sans);text-align:left;cursor:pointer}
+  .take:hover:not([disabled]){background:var(--hi);color:var(--ac2)}.take[disabled]{color:var(--mu);cursor:default}
+  .take i{font:600 11px var(--mono);color:var(--fa)}.take span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .take em{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--fa)}.take.failed em{color:var(--er)}
+  .foot{text-align:center;color:var(--fa);font-size:11px;margin-top:14px}
   #msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--rs);border:1px solid var(--er);color:var(--ink);border-radius:8px;padding:8px 14px;z-index:70;max-width:90%}
   #msg:empty{display:none}
 </style></head>
 <body class="mp">
-<header><span class="mp-eyebrow">Vox to Txt</span><span id="state" role="status">loading</span><span id="menu"></span></header>
-<div id="tg"></div>
+<header><span class="mp-eyebrow">Vox to Txt</span><span id="state" role="status">loading</span></header>
+<nav id="tabs" class="mp-links" aria-label="Sections"></nav>
+<main data-tab="dictate" hidden>
 <div class="cols">
  <div data-panel-col="left">
-  <section data-panel="dictation" data-title="Dictation">
-   <div class="row"><span class="l">Language in the menu</span><span class="seg" data-k="language" data-seg="en:EN,hr:HR,auto:AUTO"></span></div>
-   <div class="row"><label class="k" for="e1">English</label><select id="e1" class="w" data-k="engine_en"></select></div>
-   <div class="row"><label class="k" for="e2">Croatian</label><select id="e2" class="w" data-k="engine_hr"></select></div>
-   <div class="row"><label class="k" for="e3">Auto</label><select id="e3" class="w" data-k="engine_auto"></select></div>
+  <section data-panel="record" data-title="Record">
+   <button class="mp-btn big" id="big" data-do="record">Start recording</button>
+   <div class="sub"><span id="subL"></span><span id="subR"></span></div>
+   <div class="note bad" id="unlanded" hidden>The last dictation did not land. <button class="b" id="copy" data-do="copy_unlanded">Copy it</button></div>
+   <div class="row"><span class="l">Language</span><span class="seg" data-k="language" data-seg="en:EN,hr:HR,auto:AUTO"></span></div>
+  </section>
+ </div>
+ <div data-panel-col="right">
+  <section data-panel="dictating" data-title="While dictating">
+   <div class="row"><span class="l">Grammar correction<small>Spelling and punctuation, before it is typed.</small></span><button class="mp-switch" id="swG" data-do="grammar" aria-label="Grammar correction"></button></div>
+   <div class="row"><span class="l">Style correction<small>Clean sentences, no fillers. Includes grammar.</small></span><button class="mp-switch" id="swS" data-do="style" aria-label="Style correction"></button></div>
    <div class="row"><span class="l">Cut at pauses<small>Each part is saved and sent while you talk.</small></span><button class="mp-switch" data-k="cut" aria-label="Cut at pauses"></button></div>
    <div class="row"><span class="l">Pause, seconds</span><span class="seg" data-k="cut_seconds" data-num="1" data-seg="1:1,2:2,3:3,4:4,5:5"></span></div>
   </section>
-  <section data-panel="text" data-title="Text">
+  <section data-panel="fix" data-title="Fix text already written">
+   <button class="b act" id="fixG" data-do="fix_grammar"><span>Fix grammar of the text in front</span><span></span></button>
+   <button class="b act" id="fixS" data-do="fix_style"><span>Fix grammar and style of the text in front</span><span></span></button>
+   <div class="note" id="fixNote"></div>
+   <div class="note" id="fixMsg" role="status"></div>
+   <div class="bs" id="undoRow"><button class="b" id="undo" data-do="fix_undo">Undo the last fix</button></div>
+  </section>
+ </div>
+</div>
+</main>
+<main data-tab="retranscribe" hidden>
+<div class="cols">
+ <div data-panel-col="left">
+  <section data-panel="again" data-title="Failed dictations">
+   <div class="hint">A click writes it down again with the engine chosen now and types it where you were.</div>
+   <div id="failed"></div>
+   <div class="bs"><button class="b" data-open="history">Another engine or language</button></div>
+  </section>
+ </div>
+</div>
+</main>
+<main data-tab="history" hidden>
+<div class="cols">
+ <div data-panel-col="left">
+  <section data-panel="recent" data-title="Last dictations">
+   <div class="hint">A click types it again where you were.</div>
+   <div id="hist"></div>
+   <div class="bs"><button class="b" data-open="history">All dictations</button></div>
+  </section>
+ </div>
+</div>
+</main>
+<main data-tab="engines" hidden>
+<div class="cols">
+ <div data-panel-col="left">
+  <section data-panel="engines" data-title="Engines">
+   <div class="row"><label class="k" for="e1">English</label><select id="e1" class="w" data-k="engine_en"></select></div>
+   <div class="row"><label class="k" for="e2">Croatian</label><select id="e2" class="w" data-k="engine_hr"></select></div>
+   <div class="row"><label class="k" for="e3">Auto</label><select id="e3" class="w" data-k="engine_auto"></select></div>
+  </section>
+ </div>
+ <div data-panel-col="right">
+  <section data-panel="route" data-title="Route and engine keys">
+   <div class="row"><span class="l">Frankfurt relay<small id="rt"></small></span><button class="mp-switch" data-k="frankfurt" aria-label="Frankfurt relay"></button></div>
+   <div class="pr" id="pr"></div>
+   <div class="bs"><button class="b" data-open="window">Import keys</button></div>
+  </section>
+ </div>
+</div>
+</main>
+<main data-tab="text" hidden>
+<div class="cols">
+ <div data-panel-col="left">
+  <section data-panel="text" data-title="After you speak">
    <div class="hint">What happens to your words before they are typed.</div>
    <div class="row"><label class="k" for="t1">English</label><select id="t1" class="w" data-k="text_en"></select><select class="w" data-k="model_en" aria-label="Model for English"></select></div>
    <div class="row"><label class="k" for="t2">Croatian</label><select id="t2" class="w" data-k="text_hr"></select><select class="w" data-k="model_hr" aria-label="Model for Croatian"></select></div>
    <div class="row"><label class="k" for="t3">Auto</label><select id="t3" class="w" data-k="text_auto"></select><select class="w" data-k="model_auto" aria-label="Model for Auto"></select></div>
    <div class="row"><label for="sb">STYLE button</label><select id="sb" class="r" data-k="style_button"></select></div>
-   <div class="row"><span class="l">Shared corrections<small>Known mishearings fixed without a model.</small></span><button class="mp-switch" data-k="corrections" aria-label="Shared corrections"></button></div>
-   <div class="row tall"><label for="nm">Names to spell right</label><textarea id="nm" rows="2" data-k="names"></textarea></div>
-   <div class="row tall"><label for="ad">Your additions to the instructions</label><textarea id="ad" rows="3" data-k="additions"></textarea></div>
-  </section>
-  <section data-panel="stats" data-title="Statistics">
-   <div class="st"><div class="mp-stat"><b id="s1">0</b><span>today</span></div><div class="mp-stat"><b id="s2">0</b><span>words today</span></div><div class="mp-stat"><b id="s3">0</b><span>7 days</span></div></div>
-   <div class="bs"><button class="b" data-open="history">History</button><button class="b" data-open="dictionary">Dictionary</button></div>
   </section>
  </div>
  <div data-panel-col="right">
+  <section data-panel="words" data-title="Words and names">
+   <div class="row"><span class="l">Shared corrections<small>Known mishearings fixed without a model.</small></span><button class="mp-switch" data-k="corrections" aria-label="Shared corrections"></button></div>
+   <div class="row tall"><label for="nm">Names to spell right</label><textarea id="nm" rows="2" data-k="names"></textarea></div>
+   <div class="row tall"><label for="ad">Your additions to the instructions</label><textarea id="ad" rows="3" data-k="additions"></textarea></div>
+   <div class="bs"><button class="b" data-open="dictionary">Dictionary</button></div>
+  </section>
+ </div>
+</div>
+</main>
+<main data-tab="statistics" hidden>
+<div class="cols">
+ <div data-panel-col="left">
+  <section data-panel="stats" data-title="Statistics">
+   <div class="st"><div class="mp-stat"><b id="s1">0</b><span>today</span></div><div class="mp-stat"><b id="s2">0</b><span>words today</span></div><div class="mp-stat"><b id="s3">0</b><span>7 days</span></div></div>
+   <div class="hint" id="eng" style="margin-top:12px"></div>
+  </section>
+ </div>
+</div>
+</main>
+<main data-tab="settings" hidden>
+<div class="cols">
+ <div data-panel-col="left">
   <section data-panel="keys" data-title="Keys and typing">
    <div class="row"><label for="k1">English key</label><select id="k1" data-k="key_en"></select></div>
    <div class="row"><label for="k2">Croatian key</label><select id="k2" data-k="key_hr"></select></div>
@@ -80,6 +173,8 @@
    <div class="row"><label for="sm">Suggestion model</label><select id="sm" class="r" data-k="suggest_model"></select></div>
    <div class="row"><span class="l">Voice activation<small id="vn"></small></span><button class="mp-switch" data-k="voice" aria-label="Voice activation"></button></div>
   </section>
+ </div>
+ <div data-panel-col="right">
   <section data-panel="sound" data-title="Sound">
    <div class="hint">Microphone and speaker of the whole Mac.</div>
    <div class="row"><label class="k" for="mi">Microphone</label><select id="mi" class="w" data-k="mic"></select></div>
@@ -89,24 +184,44 @@
    <div class="row"><label class="k" for="v1">Start</label><input id="v1" type="range" min="0" max="100" data-k="start_volume"><span class="pct"></span><button class="b" data-play="start">Play</button></div>
    <div class="row"><label class="k" for="v2">Stop</label><input id="v2" type="range" min="0" max="100" data-k="stop_volume"><span class="pct"></span><button class="b" data-play="stop">Play</button></div>
   </section>
-  <section data-panel="route" data-title="Route and keys">
-   <div class="row"><span class="l">Frankfurt relay<small id="rt"></small></span><button class="mp-switch" data-k="frankfurt" aria-label="Frankfurt relay"></button></div>
-   <div class="pr" id="pr"></div>
-  </section>
   <section data-panel="app" data-title="App">
    <div class="hint" id="ver"></div>
-   <div class="bs"><button class="b" data-open="update">Check for update</button><button class="b" data-open="window">All settings</button></div>
+   <div class="bs"><button class="b" data-open="update">Check for update</button><button class="b" id="blob" data-do="blob">Show the blob</button><button class="b" data-open="window">All settings</button><button class="b" data-do="quit">Quit</button></div>
    <div class="hint" style="margin-top:8px">All settings: import keys, benchmark, test mode.</div>
   </section>
  </div>
 </div>
+</main>
+<div class="foot">© 2026 Mantra Productions</div>
 <div id="msg" role="alert"></div>
 <script src="/settings/panels.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), all = s => [...document.querySelectorAll(s)];
-let stamp = null, pending = 0, seq = 0, msgT;
-const P = Panels.init({page: "vox-settings", layoutUrl: "/api/layout", toggles: $("tg"), menu: $("menu")});
+let stamp = null, pending = 0, seq = 0, msgT, live = {};
+
+// the tabs: each with its own panels module instance, so a panel can never be dropped into a tab that is not on the screen
+const tabs = all("[data-tab]"), P = {};
+for (const t of tabs) {
+  const name = t.dataset.tab, a = document.createElement("a"), tools = document.createElement("div"), tg = document.createElement("div"), menu = document.createElement("div");
+  a.className = "mp-link"; a.href = "#" + name; a.textContent = name;
+  if ($("tabs").children.length) { const dot = document.createElement("span"); dot.className = "sep"; dot.textContent = "·"; $("tabs").append(dot); }
+  $("tabs").append(a);
+  tools.className = "tools"; tools.append(tg, menu); t.prepend(tools);
+  P[name] = Panels.init({root: t, page: "vox-dashboard-" + name, layoutUrl: "/api/layout", toggles: tg, menu});
+}
+function showTab() {
+  const known = n => tabs.some(t => t.dataset.tab === n);
+  let name = location.hash.slice(1);
+  if (!known(name)) {
+    name = localStorage.getItem("vox-tab"); if (!known(name)) name = "dictate";
+    history.replaceState(null, "", "#" + name);
+  }
+  localStorage.setItem("vox-tab", name);
+  for (const t of tabs) { t.hidden = t.dataset.tab !== name; if (t.hidden) P[t.dataset.tab].max(null); }
+  for (const a of $("tabs").querySelectorAll("a")) { const on = a.hash === "#" + name; a.classList.toggle("here", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }
+}
+addEventListener("hashchange", () => { all("textarea").forEach(save); showTab(); });
 
 for (const s of all("[data-seg]")) for (const x of s.dataset.seg.split(",")) {
   const [v, t] = x.split(":"), b = document.createElement("button");
@@ -114,13 +229,14 @@ for (const s of all("[data-seg]")) for (const x of s.dataset.seg.split(",")) {
   b.onclick = () => set(s.dataset.k, s.dataset.num ? Number(v) : v);
   s.append(b);
 }
-for (const e of all("button.mp-switch")) { e.type = "button"; e.setAttribute("role", "switch"); e.onclick = () => set(e.dataset.k, !e.classList.contains("on")); }
+for (const e of all("button.mp-switch")) { e.type = "button"; e.setAttribute("role", "switch"); if (e.dataset.k) e.onclick = () => set(e.dataset.k, !e.classList.contains("on")); }
 for (const e of all("select")) e.onchange = () => set(e.dataset.k, e.value);
 for (const e of all("input[type=range]")) { e.oninput = () => pct(e); e.onchange = () => set(e.dataset.k, Number(e.value)); }
 for (const e of all("textarea")) {
   e.oninput = () => { e.dirty = true; clearTimeout(e.t); e.t = setTimeout(() => save(e), 900); };
   e.onblur = () => save(e);
 }
+for (const e of all("[data-do]")) e.onclick = () => act(e.dataset.do);
 for (const e of all("[data-open]")) e.onclick = () => post("open", {what: e.dataset.open});
 for (const e of all("[data-play]")) e.onclick = () => post("play", {which: e.dataset.play});
 addEventListener("pagehide", () => all("textarea").forEach(save));
@@ -128,6 +244,7 @@ addEventListener("pagehide", () => all("textarea").forEach(save));
 function pct(e) { e.nextElementSibling.textContent = e.value + " %"; }
 function save(e) { clearTimeout(e.t); if (e.dirty) { e.dirty = false; set(e.dataset.k, e.value).then(ok => { if (!ok) e.dirty = true; }); } }
 function say(t) { $("msg").textContent = t; clearTimeout(msgT); msgT = setTimeout(() => $("msg").textContent = "", 5000); }
+function act(action, value) { return post("do", {action, value: value || ""}); }
 function set(key, value) { return post("set", {key, value}); }
 async function post(action, body) {
   pending++; seq++;
@@ -143,7 +260,7 @@ async function post(action, body) {
   return ok;
 }
 async function load(force) {
-  if (!force && (pending || P.busy() || document.hidden)) return;
+  if (!force && (pending || Object.values(P).some(p => p.busy()) || document.hidden)) return;
   const mine = seq;
   try {
     const s = await (await fetch("/api/state", {cache: "no-store"})).json();
@@ -154,7 +271,7 @@ async function load(force) {
   } catch (e) { $("state").textContent = "not running"; $("state").className = "off"; }
 }
 function draw(s) {
-  $("state").textContent = s.state; $("state").className = s.state === "ready" ? "" : "rec";
+  drawLive(s.live || {});
   for (const e of all("[data-k]")) {
     const v = s.settings[e.dataset.k], here = document.activeElement === e;
     if (e.matches(".mp-switch")) { e.classList.toggle("on", !!v); e.setAttribute("aria-checked", String(!!v)); }
@@ -181,7 +298,47 @@ function draw(s) {
     return [a, b];
   }));
 }
-load(true); setInterval(load, 2000);
+const clock = s => Math.floor((s || 0) / 60) + ":" + String((s || 0) % 60).padStart(2, "0");
+function flip(id, on, locked) { const e = $(id); e.classList.toggle("on", !!on); e.setAttribute("aria-checked", String(!!on)); e.disabled = !!locked; }
+function takes(id, list, none) {
+  const key = JSON.stringify(list); if ($(id).drawn === key) return; $(id).drawn = key;       // not redrawn under the mouse
+  $(id).replaceChildren(...list.map(x => {
+    const b = document.createElement("button"), time = document.createElement("i"), words = document.createElement("span"), tag = document.createElement("em");
+    b.type = "button"; b.className = "take" + (x.failed ? " failed" : ""); b.disabled = !!x.failed && !x.retry;
+    time.textContent = x.time; words.textContent = x.words; tag.textContent = x.retry ? "retry" : x.tag || "";
+    b.append(time, words, tag); b.onclick = () => act(x.retry ? "retry_history" : "type_history", x.id);
+    return b;
+  }));
+  if (!list.length) { const d = document.createElement("div"); d.className = "note"; d.textContent = none; $(id).append(d); }
+}
+function drawLive(l) {
+  live = l;
+  const rec = l.state === "recording" || l.state === "paused", fix = l.fix || {}, big = $("big");
+  $("state").textContent = ({idle: "ready", writing: "writing it down", fixing: "fixing text"}[l.state] || l.state) + (rec ? " " + clock(l.elapsed) : "");
+  $("state").className = l.state === "idle" ? "" : "rec";
+  big.classList.toggle("rec", rec); big.disabled = l.state === "writing" || l.state === "fixing";
+  if (rec) { const p = document.createElement("span"), t = document.createElement("span"); p.className = "mp-pulse"; t.className = "t"; t.textContent = clock(l.elapsed); big.replaceChildren(p, "Stop recording ", t); }
+  else big.textContent = l.state === "writing" ? "Writing it down…" : "Start recording";
+  $("subL").textContent = (l.engine ? l.engine.name : "") + " · " + (l.lang || "").toUpperCase();
+  $("subR").textContent = rec && l.chunks ? l.chunks + (l.chunks === 1 ? " part sent" : " parts sent") : l.hotkeys || "";
+  $("unlanded").hidden = !l.unlanded;
+  flip("swG", l.grammar || l.style, l.style); flip("swS", l.style);
+  for (const [id, kind] of [["fixG", "grammar"], ["fixS", "style"]]) {
+    $(id).disabled = !!fix.working || l.state !== "idle";
+    $(id).lastElementChild.textContent = fix.working && fix.kind === kind ? (fix.seconds || 0) + " s" : "";
+  }
+  $("fixNote").textContent = "Works on " + (fix.app || "the app you were in") + ": takes all the text of the box you were in (up to " + l.limit + " characters), corrects it and puts it back.";
+  $("fixMsg").textContent = fix.line || ""; $("fixMsg").className = "note" + (fix.ok === false ? " bad" : fix.ok ? " good" : "");
+  $("undoRow").hidden = !fix.undo;
+  const h = l.history || [];
+  takes("hist", h, "No dictations yet."); takes("failed", h.filter(x => x.retry), "None among the last five dictations.");
+  $("blob").textContent = l.blob ? "Hide the blob" : "Show the blob";
+  $("eng").replaceChildren(...((l.stats || {}).lines || []).map(x => { const d = document.createElement("div"); d.textContent = x; return d; }));
+}
+showTab();
+load(true);
+// twice as often while something is going on (the clock, the seconds of a fix)
+let beat = 0; setInterval(() => { if (++beat % 2 === 0 || (live.state && live.state !== "idle")) load(); }, 1000);
 document.addEventListener("visibilitychange", () => load());
 </script>
 </body></html>

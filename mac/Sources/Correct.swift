@@ -309,7 +309,7 @@ extension Stripe {
         var box: (element: AXUIElement, pid: pid_t, app: String, blind: Bool)? = Correct.takeSnap().map { (element: $0.element, pid: $0.pid, app: $0.app, blind: $0.blind) }
         if let f = NSWorkspace.shared.frontmostApplication, f.processIdentifier != getpid(), let b = box, b.pid != f.processIdentifier { box = nil }
         if box == nil { box = Correct.front() }
-        guard let b = box else { refuse("no app with a text box was in front: click into the text, then open the panel again"); return }
+        guard let b = box else { refuse("no app with a text box was in front: click into the text, then press the button again"); return }
         if Writer.isTerminal(b.element) { refuse("it does not write into a terminal"); return }
         let bundle = NSRunningApplication(processIdentifier: b.pid)?.bundleIdentifier ?? ""
         AXUIElementSetMessagingTimeout(b.element, 0.6)

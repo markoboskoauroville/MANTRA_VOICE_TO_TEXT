@@ -187,7 +187,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     @objc func toggleSuggestions() { TypingSuggest.on.toggle(); appendLog("menu: typing suggestions \(TypingSuggest.on ? "on" : "off")") }
     @objc func copyUnlanded() { stripe.copyLast() }
-    @objc func settings() { SettingsWeb.shared.show() }               // v87: the settings page; the old window: its "All settings" link
+    @objc func settings() { SettingsWeb.shared.show(tab: "settings") }               // v88: the dashboard's Settings tab; the old window: its "All settings" link
     @objc func dictionary() { DictionaryWindow.shared.show() }          // v83: Words | Emails | Names
     @objc func history() { stripe.openHistory() }
     @objc func quit() {

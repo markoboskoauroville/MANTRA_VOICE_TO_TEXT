@@ -1,3 +1,7 @@
+// v88, THE DASHBOARD (Marko, 22.12.2026: "when I click on it, I want to have a dashboard to control it, which is not this small
+// vertical stripe. I want that actually web page is opening up complete, and then it's organized in tabs"): the same page and door
+// now hold the menu-bar panel's sections too, in tabs, at http://127.0.0.1:8865/dashboard (/settings still answers). The panel's
+// actions go through QuickPanel.perform (POST /api/do), its state is "live" in GET /api/state. A click on VOX opens this window.
 // v87, THE SETTINGS PAGE (Marko, 22.12.2026: "Now my Vox engine is open for dictation. Please make a mini web settings page for
 // it."): http://127.0.0.1:8865/settings, served by the app itself, opened in a bare window (no address bar; size and place kept)
 // and the same in any browser. Rule: MANTRA_MANIFEST modules/mini-web-pages.md; the panels are its one module, copied unchanged
@@ -10,16 +14,20 @@ import AVFoundation
 import Speech
 
 enum SettingsPage {
-    static let address = "http://127.0.0.1:\(FileAPI.port)/settings"
+    static let address = "http://127.0.0.1:\(FileAPI.port)/dashboard"
+    /// the page's tabs, in its order; each keeps its own panel layout
+    static let tabs = ["dictate", "retranscribe", "history", "engines", "text", "statistics", "settings"]
     static let actions: [String: String] = [
         "set": "{\"key\", \"value\"}: change one setting (keys: GET /api)",
+        "do": "{\"action\", \"value\"?}: an action of the menu-bar panel (the list: GET /debug)",
         "play": "{\"which\": \"start\"|\"stop\"}: hear the start or the stop sound",
         "open": "{\"what\": \"page\"|\"history\"|\"dictionary\"|\"window\"|\"update\"}",
-        "layout": "?page=<name>, the panels' places as JSON; {} forgets them"]
+        "layout": "?page=vox-dashboard-<tab>, the panels' places as JSON; {} forgets them"]
 
     // MARK: files
 
     static let files: [String: (String, String)] = [
+        "/dashboard": ("index.html", "text/html; charset=utf-8"),
         "/settings": ("index.html", "text/html; charset=utf-8"),
         "/settings/panels.js": ("panels.js", "text/javascript; charset=utf-8"),
         "/settings/panels.css": ("panels.css", "text/css; charset=utf-8"),
@@ -27,7 +35,7 @@ enum SettingsPage {
 
     /// one of the page's own files (a fixed list: no path is ever built from the request)
     static func file(_ path: String) -> (String, Data)? {
-        let p = path == "/" || path == "/settings/" ? "/settings" : path
+        let p = path == "/" || path == "/settings/" || path == "/dashboard/" ? "/dashboard" : path
         guard let (name, type) = files[p], let r = Bundle.main.resourceURL else { return nil }
         // the look is the quick panel's own copy of the COPPER kit: one file in the app
         let dir = name == "mantra.css" ? "panel" : "settings"
@@ -193,7 +201,7 @@ enum SettingsPage {
                 "route": Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct",
                 "voice_label": VoiceWords.label,
                 "voice_blocked": VoiceWords.enabled && !(VoiceWords.authorized && VoiceWords.micAllowed),
-                "stats": QuickPanel.recentStats]
+                "stats": QuickPanel.recentStats, "live": QuickPanel.state()]
     }
     /// changes when the page's files change (an update): an open page then loads itself again
     static let stamp: String = {
@@ -222,6 +230,10 @@ enum SettingsPage {
         case ("POST", "/api/set"):
             guard let k = b["key"] as? String else { return (400, ["ok": false, "error": "send {\"key\", \"value\"}"]) }
             return main { set(k, b["value"]) }
+        case ("POST", "/api/do"):
+            guard let a = b["action"] as? String else { return (400, ["ok": false, "error": "send {\"action\", \"value\"?}"]) }
+            appendLog("dashboard: \(a)")
+            return main { QuickPanel.perform(a, b["value"] as? String ?? "") }
         case ("POST", "/api/play"):
             guard let w = b["which"] as? String, ["start", "stop"].contains(w) else { return (400, ["ok": false, "error": "which is start or stop"]) }
             return main {
@@ -243,14 +255,14 @@ enum SettingsPage {
             }
         case ("GET", "/api/layout"), ("POST", "/api/layout"):
             let page = query.split(separator: "&").first { $0.hasPrefix("page=") }.map { String($0.dropFirst(5)) } ?? ""
-            guard page == "vox-settings" else { return (400, ["error": "page is vox-settings"]) }
-            let d = UserDefaults.standard
+            guard let tab = tabs.first(where: { page == "vox-dashboard-" + $0 }) else { return (400, ["error": "page is vox-dashboard-<tab>"]) }
+            let d = UserDefaults.standard, key = "dashboardLayout." + tab
             if method == "POST" {
                 guard body.count < 20_000 else { return (400, ["error": "too long"]) }
-                if b.isEmpty { d.removeObject(forKey: "settingsLayout") }
-                else if let clean = try? JSONSerialization.data(withJSONObject: b) { d.set(clean, forKey: "settingsLayout") }
+                if b.isEmpty { d.removeObject(forKey: key) }
+                else if let clean = try? JSONSerialization.data(withJSONObject: b) { d.set(clean, forKey: key) }
             }
-            return (200, d.data(forKey: "settingsLayout").flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:])
+            return (200, d.data(forKey: key).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:])
         default: return (404, ["error": "GET /api lists what there is"])
         }
     }
@@ -264,6 +276,14 @@ enum SettingsPage {
             where originOK(o) != want { bad.append("origin \(o ?? "none")") }
         for p in ["/settings/../panel/panel.html", "/settings/index.html/../../Info.plist", "/etc/passwd"] where file(p) != nil { bad.append("served \(p)") }
         for p in files.keys where file(p) == nil { bad.append("missing \(p)") }
+        let html = file("/dashboard").flatMap { String(data: $0.1, encoding: .utf8) } ?? ""
+        for t in tabs where !html.contains("data-tab=\"\(t)\"") { bad.append("no tab \(t)") }
+        // every action the page has a button for is one QuickPanel.perform knows
+        let known = Set(DebugDoor.actions.map { String($0.split(separator: " ")[0]) })
+        for part in html.components(separatedBy: " data-do=\"").dropFirst() {
+            let a = String(part.prefix { $0 != "\"" })
+            if !known.contains(a) { bad.append("no action \(a)") }
+        }
         if flag(1 as NSNumber) != nil || flag(true) != true || number(true, 0...5) != nil || number(3, 1...5) != 3 || number(9, 1...5) != nil { bad.append("types") }
         return bad
     }
@@ -298,22 +318,32 @@ final class SettingsWeb: NSObject, WKNavigationDelegate {
     private var win: NSWindow?
     private var web: SettingsWebView?
 
-    func show() {
+    var isOpen: Bool { win?.isVisible ?? false }
+
+    /// tab nil = the one it showed last (the page remembers it)
+    func show(tab: String? = nil) {
         if win == nil { build() }
+        // the screen it was on may be gone (LESSONS v70)
+        if let w = win, !w.isVisible, !Place.onScreen(w.frame) { w.setFrame(SettingsWeb.firstFrame(), display: false); w.center() }
         NSApp.activate(ignoringOtherApps: true)
         win?.makeKeyAndOrderFront(nil)
-        if web?.url == nil { load() }
+        if web?.url == nil { load(tab) }
+        else if let tab, SettingsPage.tabs.contains(tab) { web?.evaluateJavaScript("location.hash = '\(tab)'", completionHandler: nil) }
     }
 
+    private static func firstFrame() -> NSRect {
+        let v = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1280, height: 860)
+        return NSRect(x: 0, y: 0, width: min(1280, v.width - 40), height: min(900, v.height - 40))
+    }
     private func build() {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let w = NSWindow(contentRect: SettingsWeb.firstFrame(), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = "Vox to Txt (Mantra) v\(appVersion)"
         w.isReleasedWhenClosed = false
         w.appearance = NSAppearance(named: .darkAqua)
         w.backgroundColor = NSColor(red: 0x17 / 255, green: 0x14 / 255, blue: 0x11 / 255, alpha: 1)
         w.minSize = NSSize(width: 380, height: 360)
-        if !w.setFrameUsingName("VoxSettingsPage") { w.center() }
-        w.setFrameAutosaveName("VoxSettingsPage")
+        if !w.setFrameUsingName("VoxDashboard") { w.center() }
+        w.setFrameAutosaveName("VoxDashboard")
         let v = SettingsWebView(frame: w.contentView!.bounds, configuration: WKWebViewConfiguration())
         v.autoresizingMask = [.width, .height]
         v.navigationDelegate = self
@@ -321,7 +351,7 @@ final class SettingsWeb: NSObject, WKNavigationDelegate {
         w.contentView?.addSubview(v)
         win = w; web = v
     }
-    private func load() { web?.load(URLRequest(url: URL(string: SettingsPage.address)!, cachePolicy: .reloadIgnoringLocalCacheData)) }
+    private func load(_ tab: String? = nil) { web?.load(URLRequest(url: URL(string: SettingsPage.address + (tab.map { "#" + $0 } ?? ""))!, cachePolicy: .reloadIgnoringLocalCacheData)) }
 
     func webView(_ v: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let u = a.request.url

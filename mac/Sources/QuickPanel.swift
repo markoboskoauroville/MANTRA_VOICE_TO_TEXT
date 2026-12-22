@@ -11,6 +11,10 @@
 // The debugging layer (MANTRA_MANIFEST modules/debug-layer.md): GET /debug/state = QuickPanel.state(), POST /debug/do =
 // QuickPanel.perform (the very function the page's buttons call), GET /debug/shot = the panel drawn offscreen to a PNG.
 //
+// v88: a click on VOX opens the DASHBOARD (SettingsPage.swift), which calls the same perform and shows the same state. This small
+// panel opens only through the door (POST /debug/do open). The dashboard is an ordinary window, so "the app he was in" is the last
+// other app that was in front (watchFront), and an action waits until that app is back in front (inHisApp).
+//
 // Focus: the panel is a non-activating panel: opening it leaves his app in front (the front box and its app are captured at
 // open, Correct.capture). Before an action types or selects, the panel gives the keys back (ordered out and in again, not key)
 // and his app is brought to the front.
@@ -48,6 +52,31 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     static var fixOK: Bool?
     static var frontApp: String?                       // the app that was in front when the panel opened
     static var frontPid: pid_t = 0
+
+    /// v88: remembers the app he was in; Vox itself and helpers without windows of their own do not count
+    static func watchFront() {
+        func note(_ app: NSRunningApplication?) {
+            guard let f = app, f.processIdentifier != getpid(), f.activationPolicy == .regular else { return }
+            frontApp = f.localizedName; frontPid = f.processIdentifier
+        }
+        note(NSWorkspace.shared.frontmostApplication)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { n in
+            note(n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+        }
+    }
+
+    /// gives the front back to his app, waits until it is there (at most 1.5 s), then acts
+    func inHisApp(_ act: @escaping () -> Void) {
+        giveBackKeys()
+        let pid = QuickPanel.frontPid, end = Date().addingTimeInterval(1.5)
+        func look() {
+            let there = pid == 0 || NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+            if !there && Date() < end { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: look); return }
+            if !there { appendLog("dashboard: \(QuickPanel.frontApp ?? "the app") did not come back to the front") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: act)
+        }
+        look()
+    }
 
     // MARK: the page
 
@@ -133,10 +162,12 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     /// keyboard back to his app: the panel stays on screen (to show the progress) but is no longer the key window
     func giveBackKeys() {
-        guard let p = win else { return }
-        if p.isKeyWindow { p.keyAllowed = false; p.orderOut(nil); p.orderFrontRegardless() }
+        if let p = win, p.isKeyWindow { p.keyAllowed = false; p.orderOut(nil); p.orderFrontRegardless() }
         if QuickPanel.frontPid != 0, let app = NSRunningApplication(processIdentifier: QuickPanel.frontPid),
-           NSWorkspace.shared.frontmostApplication?.processIdentifier != QuickPanel.frontPid { app.activate(options: []) }
+           NSWorkspace.shared.frontmostApplication?.processIdentifier != QuickPanel.frontPid {
+            if NSApp.isActive { NSApp.yieldActivation(to: app) }        // macOS 14: the active app hands the front over
+            app.activate(options: [])
+        }
     }
 
     private func place() {
@@ -216,8 +247,8 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             if Correct.working { return "a fix is running" }
             if stripe.recorder.recording {
                 p.close()                                  // STOP: the words must land in his box, not in the panel
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { stripe.pressed() }
-            } else { stripe.pressed() }
+                p.inHisApp { if stripe.recorder.recording { stripe.pressed() } }
+            } else { p.inHisApp { if !stripe.recorder.recording && !stripe.busy { stripe.pressed() } } }
         case "grammar":
             if styleOn { return "grammar is included in style: switch style off first" }
             setMode(grammarOn ? .plain : .correct)
@@ -231,20 +262,17 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             if stripe.busy || stripe.styling { return "wait, the last text is still being written" }
             let kind: Correct.Kind = a == "fix_grammar" ? .grammar : .style
             fixKind = kind; fixStart = Date(); fixLine = ""; fixOK = nil
-            p.giveBackKeys()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { stripe.runCorrection(kind, whole: true) }
+            p.inHisApp { stripe.runCorrection(kind, whole: true) }
         case "fix_undo":
             if Correct.working { return "a fix is still running" }
             guard Correct.last != nil else { return "nothing to undo" }
             fixKind = nil; fixLine = ""; fixOK = nil
-            p.giveBackKeys()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { stripe.undoCorrection() }
+            p.inHisApp { stripe.undoCorrection() }
         case "type_history":
             guard let text = recentText[v], !text.isEmpty else { return "that dictation has no text" }
             if stripe.recorder.recording || stripe.busy { return "finish the dictation first" }
             p.close()
-            if frontPid != 0, let app = NSRunningApplication(processIdentifier: frontPid) { app.activate(options: []) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            p.inHisApp {
                 stripe.lastText = text
                 Typer.insert(text) { l in if l == .nowhere { stripe.notLanded("did not land") } }
                 appendLog("panel: typed again from History (\(text.count) characters)")
@@ -289,7 +317,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let lang = (recentLang[id] ?? HearEngine.current.lang)
         let h = HearEngine(id: Slot.engine(lang), lang: lang)
         stripe.say("writing down the dictation of \(recentTime[id] ?? "earlier") again…", Ink.amber)
-        if frontPid != 0, let app = NSRunningApplication(processIdentifier: frontPid) { app.activate(options: []) }
+        shared.giveBackKeys()
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Hear.run(h, wav: History.audio(id))
             DispatchQueue.main.async {
@@ -369,7 +397,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         o["suggestions"] = TypingSuggest.on; o["blob"] = stripe.blobShown
         o["limit"] = Correct.limit; o["fix"] = fix; o["history"] = recent
         o["mic"] = ["name": cur?.name ?? "—", "list": mics] as [String: Any]
-        o["stats"] = stats; o["open"] = shared.isOpen
+        o["stats"] = stats; o["open"] = shared.isOpen; o["dashboard"] = SettingsWeb.shared.isOpen
         o["front"] = ["app": frontApp ?? "", "pid": Int(frontPid)] as [String: Any]
         o["cut"] = Chunker.on; o["cut_seconds"] = Chunker.pauseSeconds; o["chunks"] = r.recording ? Chunker.shared.cuts : 0
         return o

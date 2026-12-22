@@ -34,7 +34,7 @@ final class MenuDisplay: NSObject {
         it.autosaveName = MenuDisplay.name
         it.isVisible = true
         it.button?.setAccessibilityLabel("Vox to Txt (Mantra) display")
-        // v85 (Marko, 20.12.2026: "not this ugly drop-down menu"): no menu; a left or right click opens the quick panel
+        // v88 (Marko, 22.12.2026: "when I click on it, I want to have a dashboard"): no menu; a left or right click opens the dashboard
         it.menu = nil
         item = it
         if let b = it.button { b.target = self; b.action = #selector(panelClicked); b.sendAction(on: [.leftMouseUp, .rightMouseUp]) }
@@ -55,6 +55,7 @@ final class MenuDisplay: NSObject {
         layout()
         let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.layout() }
         RunLoop.main.add(t, forMode: .common); timer = t
+        QuickPanel.watchFront()
         appendLog("menu bar: the display is the menu-bar item (always there)")
         // test hook: open the quick panel for a few seconds (v85: the panel took the menu's place), then close it again
         DistributedNotificationCenter.default().addObserver(forName: .init("com.mantra.voicetotext.openmenu"), object: nil, queue: .main) { [weak self] n in
@@ -79,7 +80,7 @@ final class MenuDisplay: NSObject {
         return s.recorder.recording || s.busy || (s.unlanded && !s.lastText.isEmpty) || s.suggesting
     }
     var button: NSStatusBarButton? { item?.button }
-    @objc func panelClicked() { QuickPanel.shared.toggle(from: item?.button) }
+    @objc func panelClicked() { appendLog("menu bar: click, the dashboard"); SettingsWeb.shared.show() }
     /// where the item is on the screen (v52: a click on it while suggestions show must not count as a click elsewhere)
     var itemFrame: NSRect? { item?.button?.window?.frame }
 
@@ -113,7 +114,7 @@ final class MenuDisplay: NSObject {
             b.target = self; b.action = want ? #selector(copyClicked) : #selector(suggestionClicked)
             b.sendAction(on: .leftMouseDown)
         } else {
-            it.menu = nil                                  // v85: the quick panel, not the menu
+            it.menu = nil                                  // v88: the dashboard, not the menu
             b.target = self; b.action = #selector(panelClicked)
             b.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
