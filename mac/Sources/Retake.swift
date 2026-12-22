@@ -82,7 +82,7 @@ enum Retake {
             finish(id, true, "copied")
         case "take_type":
             if let no = QuickPanel.typeAgain(v.text) { return no }
-            finish(id, true, "typed into \(QuickPanel.frontApp ?? "the app you were in")")
+            finish(id, true, "typing into \(QuickPanel.frontApp ?? "the app you were in")")
         case "take_keep":
             let kept: Bool = History.change(id, { $0.keep(n) }) ?? false
             guard kept else { return "that is already the text of this dictation" }
@@ -97,7 +97,6 @@ enum Retake {
         guard Catalog.available(s) else { return "\(s.short) has no key or is not on this Mac" }
         guard HearEngine.langs.contains(lang) else { return "language is en, hr or auto" }
         guard History.hasAudio(id) else { return "that dictation has no audio any more (audio is kept one day)" }
-        // Hear keeps the language and the engine of the last take in one place: never beside a dictation
         if stripe.recorder.recording || stripe.busy { return "finish the dictation first" }
         UserDefaults.standard.set(lang, forKey: "retakeLang")
         begin(id, "transcribing again with \(s.short) \(lang.uppercased())")
@@ -115,14 +114,14 @@ enum Retake {
 
     /// the kept audio through one engine, with the same repairs from the dictionaries a take gets; no model touches it here
     static func hear(_ h: HearEngine, _ audio: URL) -> Result<Version, EngineError> {
-        switch Hear.run(h, wav: audio) {
+        let said = Hear.run(h, wav: audio)
+        switch said.result {
         case .failure(let e): return .failure(e)
         case .success(let words):
             guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failure(EngineError("nothing heard")) }
-            var lang = h.lang
-            if lang == "auto", let l = Hear.lastLang, ["en", "hr"].contains(l) { lang = l }
+            let lang = said.language(h.lang)
             let text = Fix.after(Fix.before(corrected(words), lang: lang), lang: lang).trimmingCharacters(in: .whitespacesAndNewlines)      // Groq begins with a space
-            return .success(Version(at: Date(), hear: Hear.used ?? h.title, style: againStyle, lang: h.lang, heard: words, text: text))
+            return .success(Version(at: Date(), hear: said.used ?? h.title, style: againStyle, lang: h.lang, heard: words, text: text))
         }
     }
 

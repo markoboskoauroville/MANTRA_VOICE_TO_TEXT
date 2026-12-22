@@ -9,11 +9,12 @@ enum Toast {
     /// true when the last line is a Frankfurt one (green), false for direct (amber)
     static var good = true
 
-    static func line(_ h: HearEngine, seconds: Double) -> String {
-        let r = Hear.route ?? ""
+    static func line(_ h: HearEngine, seconds: Double, route: String?) -> String {
+        let r = route ?? ""
         let t = String(format: "now %.1f s", seconds)
         let n = Stats.name(h.spec, h.lang)
         if r.hasPrefix("Frankfurt") { good = true; return "Frankfurt · \(n) · \(t)" }
+        if r.hasPrefix("live") { good = true; return "Sent while you talked · \(n) · \(t)" }       // v95
         good = false
         if r.hasPrefix("direct (Frankfurt") { return "Direct — Frankfurt did not answer · \(n) · \(t)" }
         if r == "direct" { return "Direct — Frankfurt is off · \(n) · \(t)" }

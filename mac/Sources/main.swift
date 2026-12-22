@@ -641,7 +641,10 @@ final class Stripe: NSObject {
 
     // NOTHING SAID, NOTHING SENT (18.10.2026: two quick F1 presses, half a second of room noise, and Whisper wrote "you",
     // which was typed). Shorter than 0.7 s, or never louder than -40 dB: the take is dropped.
+    private var releasedAt = Date()                       // v95: the key went up (Stages)
+
     func finish() {
+        releasedAt = Date()
         let secs = recorder.elapsed
         endListening(restore: false)
         Duck.hold = true
@@ -688,6 +691,7 @@ final class Stripe: NSObject {
         let hear = HearEngine.current, styleChosen = StyleEngine.current, textMode = TextMode.current
         let byVoice = voiceTake
         voiceTake = false
+        let released = taken == recorder.file ? releasedAt : Date(), closedAt = Date()
         // v81: the take is in History BEFORE anything is sent (its own folder, the recording moved there, an entry marked
         // pending). No crash, quit, Esc or next take can lose it or put other audio under its words.
         let kept = History.begin(take: taken, hear: hear.title, lang: hear.lang, move: taken == recorder.file)
@@ -695,7 +699,7 @@ final class Stripe: NSObject {
         DispatchQueue.global().async {
             let t0 = Date()
             Ring.lastMove = nil
-            Hear.used = nil
+            Chunker.shared.close()                       // v95: the last of the voice goes out before anything else is looked at
             Chain.onStatus = { s in DispatchQueue.main.async { guard mine == self.take, !self.cancelled else { return }; self.say(s, Ink.amber) } }
             // v21: a take started or sent by voice has "listen" / "send" cut from its text (Whisper hears them too)
             // v50: the open chat's name (WhatsApp Web's box says who it writes to): a keyword for the engine, and its spelling
@@ -706,8 +710,10 @@ final class Stripe: NSObject {
             // v86: cut at pauses: the pieces already written down while he talked, joined in order; a failed piece = the old way
             let pieces = Chunker.shared.collect()
             Chain.onStatus = { s in DispatchQueue.main.async { guard mine == self.take, !self.cancelled else { return }; self.say(s, Ink.amber) } }   // (the pieces' queue cleared it)
-            let raw: Result<String, EngineError>
-            if let t = pieces?.text { raw = .success(t); Hear.route = (Hear.route ?? "") + " · \(pieces!.chunks) pieces" } else { raw = Hear.run(hear, wav: wav) }
+            let said: Hear.Heard
+            if let p = pieces, let t = p.text { said = Hear.Heard(result: .success(t), lang: p.lang, used: p.used, route: (p.route ?? "") + (p.chunks > 1 ? " · \(p.chunks) pieces" : "")) }
+            else { said = Hear.run(hear, wav: wav) }
+            let raw = said.result
             let partial = pieces?.partial ?? ""
             let heard = byVoice ? raw.map(VoiceWords.strip) : raw
             let tHear = Date().timeIntervalSince(t0)
@@ -733,12 +739,14 @@ final class Stripe: NSObject {
                 return
             }
             // Auto: the language Whisper heard, or "auto" for the correction when the voice did not say
-            let lang = hear.lang == "auto" ? (Hear.lastLang.flatMap { ["en", "hr"].contains($0) ? $0 : nil } ?? "auto") : hear.lang
+            let lang = said.language(hear.lang)
+            let wordsAt = Date()
+            if pieces?.text != nil { Stats.afterTake(hear.id, hear.lang, text: words, secs: tHear) }      // the time he waited, not a piece's
             // v13 (TTT: "AI correction off for Croatian dictation"): Croatian goes in as the engine heard it, unless ⚙ asks for the
             // correction there too; the STYLE button is not touched by this
             // v42: the correction is the choice of the language chosen on the pill (its own slot; the HR slot is off by default)
             let style: StyleEngine = textMode == .plain ? .off : styleChosen
-            let usedTitle = Hear.used ?? hear.title
+            let usedTitle = said.used ?? hear.title
             if style != .off { DispatchQueue.main.async { self.say("auto correct (\(style.title))…", Ink.amber) } }
             let t1 = Date()
             // v50, TTT's order: Latin letters and the Croatian fix from the dictionary, then the Claude correction when it is on,
@@ -753,8 +761,8 @@ final class Stripe: NSObject {
             final = Fix.after(final, lang: lang, chat: chat)
             Fix.note(words, final, "take")
             let tStyle = Date().timeIntervalSince(t1)
-            let moved = Ring.lastMove
-            let route = Hear.route.map { " · " + $0 } ?? ""
+            let moved = Ring.lastMove, textAt = Date()
+            let route = said.route.map { " · " + $0 } ?? ""
             DispatchQueue.main.async {
                 guard mine == self.take, !self.cancelled else {
                     appendLog("cancelled (Esc), not typed: \(final)")
@@ -765,7 +773,7 @@ final class Stripe: NSObject {
                 }
                 self.escape = nil
                 self.sending(false)
-                Toast.show(Toast.line(hear, seconds: tHear), good: Toast.good)       // v22: the route, 2 s
+                Toast.show(Toast.line(hear, seconds: tHear, route: said.route), good: Toast.good)       // v22: the route, 2 s
                 self.lastText = final
                 self.lastLang = lang
                 Personal.queue.async { Personal.shared.learn(final) }      // v51: his sentences teach the suggestions
@@ -791,6 +799,8 @@ final class Stripe: NSObject {
                     return
                 }
                 Typer.insert(final) { landing in
+                    func ms(_ a: Date, _ b: Date) -> Int { Int(b.timeIntervalSince(a) * 1000) }
+                    if landing != .nowhere { Stages.add(Stages.Take(lang: hear.lang, engine: hear.id, closing: ms(released, closedAt), words: ms(closedAt, wordsAt), text: ms(wordsAt, textAt), typing: ms(textAt, Date()))) }
                     History.mark(entry.id, landed: landing == .typed ? "typed" : landing == .pasted ? "pasted" : "did not land")
                     if self.settings?.window.isVisible == true { self.settings?.history.reload() }
                     if landing == .nowhere { self.notLanded("\(n) words did not land"); return }
@@ -809,7 +819,7 @@ final class Stripe: NSObject {
                     self.hideSoon()
                     self.settleIdle()
                 }
-                appendLog("heard (\(hear.title), route \(Hear.route ?? "-"), \(String(format: "%.1f", tHear)) s): \(words)\n  styled (\(style.title), \(String(format: "%.1f", tStyle)) s): \(final)")
+                appendLog("heard (\(hear.title), route \(said.route ?? "-"), \(String(format: "%.1f", tHear)) s): \(words)\n  styled (\(style.title), \(String(format: "%.1f", tStyle)) s): \(final)")
             }
         }
     }
@@ -1332,18 +1342,19 @@ if let i = CommandLine.arguments.firstIndex(of: "--hear") {
     Ring.lastMove = nil
     let e = HearEngine(id: CommandLine.arguments[i + 1], lang: lang)
     let only = CommandLine.arguments.contains("--only")      // no fallback walk: this engine alone
-    let r: Result<String, EngineError>
+    let r: Result<String, EngineError>, note = Hear.Note()
+    var said: Hear.Heard?
     if only, let pcm = Audio.pcm16k(URL(fileURLWithPath: CommandLine.arguments[i + 2])) {
-        r = Chain.once(e.spec, source: URL(fileURLWithPath: CommandLine.arguments[i + 2]), wav: Ears.wav16(pcm), lang: lang, seconds: Double(pcm.count) / 16000)
-    } else { r = Hear.run(e, wav: URL(fileURLWithPath: CommandLine.arguments[i + 2])) }
+        r = Chain.once(e.spec, source: URL(fileURLWithPath: CommandLine.arguments[i + 2]), wav: Ears.wav16(pcm), lang: lang, seconds: Double(pcm.count) / 16000, note: note)
+    } else { let h = Hear.run(e, wav: URL(fileURLWithPath: CommandLine.arguments[i + 2])); said = h; r = h.result }
     switch r {
-    case .success(let t): print(String(format: "%.2f s", Date().timeIntervalSince(t0)), (Hear.used ?? e.title) + ":", t)
+    case .success(let t): print(String(format: "%.2f s", Date().timeIntervalSince(t0)), (said?.used ?? e.title) + ":", t)
     case .failure(let err): print("FAILED:", err.message)
     }
     if let m = Ring.lastMove { print("ring:", m) }
-    print("route:", Hear.route ?? "-")
+    print("route:", said?.route ?? note.route ?? "-")
     if CommandLine.arguments.contains("--toast") {        // test: the running app shows the toast
-        DistributedNotificationCenter.default().postNotificationName(.init("com.mantra.voicetotext.toast"), object: Toast.line(e, seconds: Date().timeIntervalSince(t0)), userInfo: nil, deliverImmediately: true)
+        DistributedNotificationCenter.default().postNotificationName(.init("com.mantra.voicetotext.toast"), object: Toast.line(e, seconds: Date().timeIntervalSince(t0), route: said?.route ?? note.route), userInfo: nil, deliverImmediately: true)
     }
     exit(0)
 }
@@ -1483,6 +1494,7 @@ if CommandLine.arguments.contains("--selftest") {
     let keyLines = HotKey.lines(en: "F5", hr: "F6"), keyCard = MenuDisplay().hoverContent()        // v93: both keys, from the settings
     t("hover: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") } && HotKey.hint(en: "F5", hr: "F6") == "Press F5 for English or F6 for Croatian, and talk")
     t("hover: the card shows the keys set now", keyCard.what == HotKey.hint() && Array(keyCard.lines.prefix(2)) == HotKey.lines())
+    for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
     // v83: the window's pure parts (no window is made here) and the History undo (an entry switched off stops correcting)

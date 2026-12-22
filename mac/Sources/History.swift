@@ -618,11 +618,11 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
             let heard = Hear.run(he, wav: History.audio(e.id))
             var result: String
             var words = ""
-            switch heard {
+            switch heard.result {
             case .failure(let err): result = "✗ " + err.message
             case .success(let w):
                 words = w
-                let lang = he.lang == "auto" ? (Hear.lastLang.flatMap { ["en", "hr"].contains($0) ? $0 : nil } ?? "auto") : he.lang
+                let lang = heard.language(he.lang)
                 let pre = Fix.before(corrected(w), lang: lang)        // v50: TTT's corrections, as a take gets them
                 result = pre
                 // correction first (its own model), then styling (its own model); both on and the same model: one call
@@ -650,7 +650,7 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
             DispatchQueue.main.async {
                 if !result.hasPrefix("✗ ") {
                     var updated = History.entry(e.id) ?? e          // v89: as it is now, the dashboard may have added to it
-                    updated.append(Version(at: Date(), hear: Hear.used ?? he.title, style: styleTitle.isEmpty ? StyleEngine.off.title : styleTitle,
+                    updated.append(Version(at: Date(), hear: heard.used ?? he.title, style: styleTitle.isEmpty ? StyleEngine.off.title : styleTitle,
                                                     lang: he.lang, heard: words, text: result))
                     History.save(updated)
                     if let i = self.everything.firstIndex(where: { $0.id == e.id }) { self.everything[i] = updated }

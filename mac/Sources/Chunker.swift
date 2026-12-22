@@ -29,10 +29,25 @@ final class Chunker {
     static let folder = Keys.folder.appendingPathComponent("chunks")
     static let longest: Double = 180            // a chunk with no pause at all is cut at its quietest moment after 3 minutes
 
-    struct Piece { let index: Int; let file: URL; let seconds: Double; var text: String?; var error: String?; var tookSecs: Double = 0 }
+    struct Piece { let index: Int; let file: URL; let seconds: Double; var text: String?; var error: String?; var tookSecs: Double = 0; var live: LiveRequest? = nil }
 
     private let lock = NSLock()
     private let work = DispatchQueue(label: "vox-chunks")        // one chunk at a time, in order
+    // v95: how a take is cut. `classic` = v86, one piece after the other at a long pause. AssemblyAI: `live` (English) sends every
+    // moment as it is spoken and changes to a new request at a short pause, `pieces` (Croatian) sends each piece at its pause.
+    enum Mode { case classic, live, pieces
+        static func of(_ h: HearEngine) -> Mode { !Live.on || h.id != "assemblyai" ? .classic : h.lang == "en" ? .live : h.lang == "hr" ? .pieces : .classic }
+        var after: Double { self == .live ? 60 : 15 }          // s before the first short pause may cut
+        var limit: Double { self == .live ? 110 : 40 }         // the live endpoint refuses 120 s
+    }
+    static let shortPause = 0.4                                 // cut in its middle: 0.2 s of quiet on both sides
+    /// how much of the end is not sent yet, so that a cut can still fall there
+    static func hold(_ seconds: Double) -> Double { seconds < 58 ? 0 : seconds < 105 ? 0.2 : 2 }
+    private let side = DispatchQueue(label: "vox-pieces", attributes: .concurrent)      // AssemblyAI's pieces do not wait for each other
+    private var running = DispatchGroup()                       // a new one for each take: a thrown-away take holds up nobody
+    private var mode = Mode.classic
+    private var request: LiveRequest?, asked = false, sent = 0, closed = false
+    private var notes = Hear.Heard(result: .success(""))        // language, engine and route of the last piece
     private var active = false
     private var paused = false
     private var rate: Double = 0
@@ -56,15 +71,21 @@ final class Chunker {
         lock.lock(); defer { lock.unlock() }
         active = force || Chunker.on; paused = false; rate = 0; samples = []; pieces = []; hear = engine; frame = []
         floorDB = -60; silentFrames = 0; speechFrames = 0; silenceStartSample = 0; frameDBs = []; cutsLog = []
-        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+        request?.cancel(); request = nil; asked = false; sent = 0; closed = false; running = DispatchGroup(); mode = Mode.of(engine); notes = Hear.Heard(result: .success(""))
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss-SSS"
         dir = Chunker.folder.appendingPathComponent(f.string(from: Date()))
     }
 
-    func setPaused(_ p: Bool) { lock.lock(); paused = p; lock.unlock() }
+    func setPaused(_ p: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        paused = p
+        // a live request must not wait open through a pause of minutes
+        if p, active, mode == .live, !samples.isEmpty { cut(at: samples.count, why: "paused") }
+    }
 
     /// the take was thrown away (Esc, too quiet): nothing more is sent, the files go
     func discard() {
-        lock.lock(); active = false; let d = dir; samples = []; pieces = []; dir = nil; lock.unlock()
+        lock.lock(); active = false; let d = dir; request?.cancel(); request = nil; pieces.forEach { $0.live?.cancel() }; samples = []; pieces = []; dir = nil; lock.unlock()
         work.async { if let d { try? FileManager.default.removeItem(at: d) } }
     }
 
@@ -80,6 +101,15 @@ final class Chunker {
             samples.append(s); frame.append(s)
             if frame.count >= per { judge(); frame.removeAll(keepingCapacity: true) }
         }
+        if mode == .live { pump(Chunker.hold(Double(samples.count) / rate)) }
+    }
+
+    /// what was spoken since the last call goes to the open request (lock held)
+    private func pump(_ hold: Double) {
+        if !asked { asked = true; request = LiveRequest(rate: rate) }
+        let end = samples.count - Int(hold * rate)
+        guard end > sent else { return }
+        request?.send(Array(samples[sent..<end])); sent = end
     }
 
     /// one 20 ms frame: speech or silence; a long enough silence after speech is a cut (lock held)
@@ -96,6 +126,16 @@ final class Chunker {
         } else {
             if silentFrames == 0 { silenceStartSample = samples.count - frame.count }
             silentFrames += 1
+        }
+        if mode != .classic {
+            let secs = Double(samples.count) / rate
+            if secs >= mode.after, Double(silentFrames) * 0.02 >= Chunker.shortPause {
+                cut(at: samples.count - Int(rate * Chunker.shortPause / 2), why: "short pause")
+            } else if secs >= mode.limit {                      // no pause: the quietest frame of the last 2 s
+                let last = Array(frameDBs.suffix(95)), qi = last.indices.min(by: { last[$0] < last[$1] }) ?? 0
+                cut(at: samples.count - (last.count - 1 - qi) * Int(rate * 0.02), why: "no pause")
+            }
+            return
         }
         let pause = Chunker.pauseSeconds
         let spokenEnough = Double(speechFrames) * 0.02 >= 0.4
@@ -116,16 +156,29 @@ final class Chunker {
     /// closes a chunk at sample `at` (lock held); the rest stays for the next one
     private func cut(at: Int, why: String) {
         guard let d = dir, let h = hear else { return }
-        let part = Array(samples[0..<at])
-        samples.removeFirst(at)
+        let end = max(at, sent)
+        if mode == .live {
+            if !asked { pump(0) }
+            if end > sent { request?.send(Array(samples[sent..<end])) }
+            request?.finish()
+        }
+        let part = Array(samples[0..<end])
+        samples.removeFirst(end)
         speechFrames = 0; silentFrames = 0; silenceStartSample = 0
         let idx = pieces.count + 1
         let url = d.appendingPathComponent(String(format: "chunk-%02d.wav", idx))
         let secs = Double(part.count) / rate
-        pieces.append(Piece(index: idx, file: url, seconds: secs))
+        pieces.append(Piece(index: idx, file: url, seconds: secs, live: request))
+        let q = request; request = nil; asked = false; sent = 0
         cutsLog.append(String(format: "chunk %d: %.1f s (%@)", idx, secs, why))
         let r = rate
-        work.async { [weak self] in self?.send(idx, part, rate: r, url: url, engine: h) }
+        dispatch(idx, part, rate: r, url: url, engine: h, live: q)
+    }
+
+    var probe: ((Double) -> Void)?                               // the self test: only the length of each piece, nothing is sent
+    private func dispatch(_ idx: Int, _ part: [Float], rate: Double, url: URL, engine: HearEngine, live: LiveRequest?) {
+        if let probe { probe(Double(part.count) / rate); return }
+        (mode == .classic ? work : side).async(group: running) { [self] in send(idx, part, rate: rate, url: url, engine: engine, live: live) }
     }
 
     // MARK: writing down (the serial queue)
@@ -145,55 +198,78 @@ final class Chunker {
         } catch { appendLog("chunks: cannot write \(url.lastPathComponent): \(error.localizedDescription)"); return false }
     }
 
-    private func send(_ idx: Int, _ part: [Float], rate: Double, url: URL, engine: HearEngine) {
-        guard Chunker.write(part, rate: rate, to: url) else { setResult(idx, nil, "not written to disk", 0); return }
+    private func send(_ idx: Int, _ part: [Float], rate: Double, url: URL, engine: HearEngine, live: LiveRequest?) {
+        if let live {
+            let t0 = Date()
+            switch live.wait() {
+            case .success(let t):
+                setResult(url, t, nil, Date().timeIntervalSince(t0), Hear.Heard(result: .success(t), lang: "en", used: engine.title, route: "live"))
+                Quota.add(engine.spec, seconds: Double(part.count) / rate)
+                appendLog(String(format: "live: %d (%.1f s) written down %.2f s after its end", idx, Double(part.count) / rate, Date().timeIntervalSince(t0)))
+                return
+            case .failure(let e): appendLog("live: \(idx) failed (\(e.message)): sent again from the disk")
+            }
+            lock.lock(); let mine = pieces.contains { $0.file == url }; lock.unlock()
+            guard mine else { return }                              // the take was thrown away
+        }
+        guard Chunker.write(part, rate: rate, to: url) else { setResult(url, nil, "not written to disk", 0); return }
         Chain.onStatus = nil                     // no status of an earlier take on the pill while he talks
         let t0 = Date()
-        let r = Hear.run(engine, wav: url)
+        let said = Hear.run(engine, wav: url, piece: true), r = said.result
         let took = Date().timeIntervalSince(t0)
         switch r {
-        case .success(let t): setResult(idx, t, nil, took); try? t.write(to: url.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)
-        case .failure(let e): setResult(idx, nil, e.message, took)
+        case .success(let t): setResult(url, t, nil, took, said); try? t.write(to: url.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+        case .failure(let e): setResult(url, nil, e.message, took)
         }
         appendLog(String(format: "chunks: %d written down in %.1f s: %@", idx, took, { if case .failure(let e) = r { return "FAILED " + e.message }; return "ok" }()))
     }
 
-    private func setResult(_ idx: Int, _ text: String?, _ err: String?, _ took: Double) {
+    private func note(_ h: Hear.Heard) { lock.lock(); notes = h; lock.unlock() }
+    private func setResult(_ url: URL, _ text: String?, _ err: String?, _ took: Double, _ said: Hear.Heard? = nil) {
         lock.lock(); defer { lock.unlock() }
-        guard let i = pieces.firstIndex(where: { $0.index == idx }) else { return }
+        guard let i = pieces.firstIndex(where: { $0.file == url }) else { return }       // (a piece of a take thrown away)
+        if let said { notes = said }
         pieces[i].text = text; pieces[i].error = err; pieces[i].tookSecs = took
     }
 
     // MARK: the end of the take (Stripe.process, off the main thread)
 
-    struct Outcome { let text: String?; let partial: String; let chunks: Int; let failed: [Int]; let log: [String] }
+    struct Outcome { let text: String?; let partial: String; let chunks: Int; let failed: [Int]; let log: [String]; let lang, used, route: String? }
+
+    /// the voice has ended: what is left goes out at once (called first of all; collect() then only waits)
+    func close() {
+        lock.lock(); defer { lock.unlock() }
+        guard active, !closed else { return }
+        closed = true
+        defer { active = false; samples = [] }
+        guard rate > 0, !samples.isEmpty, mode == .live || !pieces.isEmpty else { return }
+        if speechFrames == 0, !pieces.isEmpty { request?.cancel(); request = nil; return }                  // only quiet since the last cut: nothing to wait for
+        let short = Int(rate * 0.6) - samples.count                     // an engine refuses less than half a second
+        if mode != .live, short > 0 { samples += [Float](repeating: 0, count: short) }
+        cut(at: samples.count, why: "the end")
+    }
 
     /// nil: the take had no cut (or chunking is off): the old way. Otherwise the last piece is written down, all are waited
     /// for (a failed one is tried once more), and the texts are joined in order; `text` nil = a piece failed (use the whole file)
     func collect() -> Outcome? {
-        lock.lock()
-        guard active, !pieces.isEmpty, let d = dir, let h = hear, rate > 0 else { active = false; let dd = dir; lock.unlock(); if let dd { work.async { try? FileManager.default.removeItem(at: dd) } }; return nil }
-        active = false
-        let tail = samples; samples = []
-        let idx = pieces.count + 1, r = rate
-        let url = d.appendingPathComponent(String(format: "chunk-%02d.wav", idx))
-        if Double(tail.count) / r >= 0.3 { pieces.append(Piece(index: idx, file: url, seconds: Double(tail.count) / r)); cutsLog.append(String(format: "chunk %d: %.1f s (the end)", idx, Double(tail.count) / r)) }
-        let hasTail = pieces.last?.index == idx
-        lock.unlock()
-        if hasTail { work.async { [weak self] in self?.send(idx, tail, rate: r, url: url, engine: h) } }
-        work.sync {}                                                  // every piece, in order
-        lock.lock(); var list = pieces; lock.unlock()
+        close()
+        lock.lock(); let d0 = dir, h0 = hear, none = pieces.isEmpty, group = running; lock.unlock()
+        guard !none, let d = d0, let h = h0 else { return nil }
+        group.wait()                                                 // every piece
+        lock.lock(); var list = pieces; pieces = []; dir = nil; lock.unlock()      // taken once: never the text of the next take
         for i in list.indices where list[i].text == nil && FileManager.default.fileExists(atPath: list[i].file.path) {
             appendLog("chunks: \(list[i].index) once more (\(list[i].error ?? "?"))")
-            if case .success(let t) = Hear.run(h, wav: list[i].file) { list[i].text = t; list[i].error = nil }
+            let said = Hear.run(h, wav: list[i].file, piece: true)
+            if case .success(let t) = said.result {
+                note(said); list[i].text = t; list[i].error = nil }
         }
         let failed = list.filter { $0.text == nil }.map(\.index)
         let parts = list.compactMap { $0.text?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         let joined = parts.joined(separator: " ")
-        lock.lock(); let log = cutsLog; lock.unlock()
+        lock.lock(); let log = cutsLog, n = notes; lock.unlock()
         appendLog("chunks: \(list.count) pieces, " + (failed.isEmpty ? "all written down" : "not written down: \(failed)") + " · " + log.joined(separator: "; "))
         work.async { try? FileManager.default.removeItem(at: d) }        // the whole recording is in History
-        return Outcome(text: failed.isEmpty && !joined.isEmpty ? joined : nil, partial: joined, chunks: list.count, failed: failed, log: log)
+        return Outcome(text: failed.isEmpty && !joined.isEmpty && !Hear.invented(joined) ? joined : nil, partial: joined, chunks: list.count, failed: failed, log: log, lang: n.lang, used: n.used, route: n.route)
     }
 
     // MARK: the measurement without a voice: --chunk-test <audio> [engine] [lang]
@@ -229,10 +305,57 @@ final class Chunker {
         print(String(format: "CUT AT PAUSES: %.2f s from stop to text (%d pieces%@)", chunked, out?.chunks ?? 0, (out?.failed.isEmpty ?? true) ? "" : ", failed \(out!.failed)"))
         print("  text: " + (out?.text ?? out?.partial ?? "(no cut: the old way)"))
         let w0 = Date()
-        let whole = Hear.run(engine, wav: file)
+        let whole = Hear.run(engine, wav: file).result
         let wholeSecs = Date().timeIntervalSince(w0)
-        print(String(format: "WHOLE FILE (before): %.2f s from stop to text", wholeSecs))
+        print(String(format: "WHOLE FILE: %.2f s from stop to text", wholeSecs))
         if case .success(let t) = whole { print("  text: " + t) } else if case .failure(let e) = whole { print("  failed: " + e.message) }
         return 0
+    }
+
+    // MARK: --selftest (no network, no key)
+
+    static func selfTests() -> [(String, Bool)] {
+        var out: [(String, Bool)] = []
+        // a dictation (en) started while "Transcribe again" (hr) runs: each keeps its own language, engine and route
+        let started = DispatchSemaphore(value: 0), second = DispatchSemaphore(value: 0), end = DispatchGroup()
+        var again: Hear.Heard?
+        let nowhere = URL(fileURLWithPath: "/dev/null")
+        DispatchQueue.global().async(group: end) {
+            again = Hear.run(HearEngine(id: "groq_v3", lang: "auto"), wav: nowhere) { _, _, n in
+                n.lang = "hr"; n.used = "A"; n.route = "ra"; started.signal(); second.wait(); return .success("prvi") }
+        }
+        started.wait()
+        let take = Hear.run(HearEngine(id: "assemblyai", lang: "auto"), wav: nowhere) { _, _, n in n.lang = "en"; n.used = "B"; n.route = "rb"; return .success("one") }
+        second.signal(); end.wait()
+        out.append(("a dictation started during 'again' keeps its own language, engine and route",
+                    take.lang == "en" && take.used == "B" && take.route == "rb" && again?.lang == "hr" && again?.used == "A" && again?.route == "ra"))
+        out.append(("AUTO uses the language heard, a chosen one stays", take.language("auto") == "en" && take.language("hr") == "hr"))
+        // 48 kHz to 16 kHz in small steps: the length stays, nothing is lost at the end
+        let tone = (0..<96000).map { Float(sin(Double($0) * 0.05)) * 0.3 }
+        var data = Data()
+        if let r = Resampler(rate: 48000) {
+            for i in stride(from: 0, to: tone.count, by: 1024) { data += r.push(Array(tone[i..<min(i + 1024, tone.count)])) }
+            data += r.push([], last: true)
+        }
+        out.append(("2 s of 48 kHz become 2 s of 16 kHz (\(data.count / 2) samples)", abs(data.count / 2 - 32000) < 100))
+        // the cuts of a long Croatian take: 90 s with a pause of 0.6 s every 10 s, no engine asked
+        let c = Chunker()
+        var cuts: [Double] = []
+        c.probe = { cuts.append($0) }
+        c.begin(HearEngine(id: "assemblyai", lang: "hr"), force: true)
+        let rate = 16000.0
+        let sound = (0..<Int(90 * rate)).map { i -> Float in
+            let t = Double(i) / rate
+            return t.truncatingRemainder(dividingBy: 10) > 9.4 ? Float.random(in: -0.0005...0.0005) : Float(sin(Double(i) * 0.2)) * 0.3 }
+        sound.withUnsafeBufferPointer { p in for i in stride(from: 0, to: sound.count, by: 512) { c.feed(p.baseAddress! + i, count: min(512, sound.count - i), stride: 1, rate: rate) } }
+        var at = 0.0
+        let ends = cuts.map { s -> Double in at += s; return at.truncatingRemainder(dividingBy: 10) }
+        out.append(("Croatian pieces of 15 to 40 s, each cut in the middle of a pause \(cuts.map { Int($0) })", Mode.of(HearEngine(id: "assemblyai", lang: "hr")) != .pieces || (cuts.count >= 3 && cuts.allSatisfy { $0 >= 15 && $0 <= 40 } && ends.allSatisfy { $0 > 9.5 && $0 < 9.95 })))
+        c.discard()
+        out.append(("AUTO and other engines are cut as before", Mode.of(HearEngine(id: "assemblyai", lang: "auto")) == .classic && Mode.of(HearEngine(id: "groq_turbo", lang: "en")) == .classic))
+        let l = Stages.lines([Stages.Take(lang: "en", engine: "assemblyai", closing: 100, words: 400, text: 50, typing: 50)])
+        out.append(("the statistics say the time from release to typed", l.count == 1 && l[0].hasPrefix("English, release to typed: 0.6 s")))
+        out.append(("AssemblyAI is first in every list", ["en", "hr", "auto"].allSatisfy { Catalog.menuOrder($0).first == "assemblyai" && Catalog.order($0).first == "assemblyai" } && Catalog.ranked().first == "assemblyai"))
+        return out
     }
 }

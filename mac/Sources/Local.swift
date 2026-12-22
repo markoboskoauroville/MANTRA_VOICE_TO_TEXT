@@ -27,7 +27,7 @@ enum Ears: String {
     var title: String { self == .server ? "MANTRA_VOICE ears (:8837, MLX)" : "built in (whisper.cpp, this app)" }
 
     /// a take through the ears server: 16 kHz mono 16-bit WAV, never leaves the Mac
-    static func server(_ source: URL, lang: String, model: String = "") -> Result<String, EngineError> {
+    static func server(_ source: URL, lang: String, model: String = "", note: Hear.Note) -> Result<String, EngineError> {
         guard let pcm = Audio.pcm16k(source), pcm.count > 8000 else { return .failure(EngineError("nothing recorded")) }
         if !VoiceServer.up() { VoiceServer.ensure(force: !model.isEmpty) }
         var req = URLRequest(url: URL(string: serverURL("voice", 8837) + "/hear?lang=\(lang)" + (model.isEmpty ? "" : "&model=\(model)"))!)
@@ -37,7 +37,7 @@ enum Ears: String {
         let r = send(req)
         if r.status == 0 { return .failure(EngineError("the voice did not come up: ~/.voice/voiced.log")) }
         let j = json(r.data)
-        Hear.lastLang = j["lang"] as? String
+        note.lang = j["lang"] as? String
         if let t = j["text"] as? String { return .success(t) }
         return .failure(EngineError("\(model.isEmpty ? "Whisper" : model.capitalized): \(j["error"] as? String ?? "HTTP \(r.status)")"))
     }

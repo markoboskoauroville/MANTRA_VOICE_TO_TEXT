@@ -5,7 +5,7 @@
 import Foundation
 
 enum Chain {
-    static func run(_ h: HearEngine, source: URL) -> Result<String, EngineError> {
+    static func run(_ h: HearEngine, source: URL, note: Hear.Note) -> Result<String, EngineError> {
         guard let pcm = Audio.pcm16k(source), pcm.count > 8000 else { return .failure(EngineError("nothing recorded")) }
         let seconds = Double(pcm.count) / 16000
         let wav = Ears.wav16(pcm)
@@ -21,12 +21,12 @@ enum Chain {
             let t0 = Date()
             let r: Result<String, EngineError>
             if test > 0 { test -= 1; r = .failure(EngineError("The Internet connection appears to be offline. (test)")) }
-            else { r = once(spec, source: source, wav: wav, lang: h.lang, seconds: seconds) }
+            else { r = once(spec, source: source, wav: wav, lang: h.lang, seconds: seconds, note: note) }
             switch r {
             case .success:
                 Quota.add(spec, seconds: seconds)
-                if case .success(let said) = r { Stats.afterTake(spec.id, h.lang, text: said, secs: Date().timeIntervalSince(runStart)) }   // v24
-                Hear.used = spec.short + " " + h.lang.uppercased()
+                if !note.piece, case .success(let said) = r { Stats.afterTake(spec.id, h.lang, text: said, secs: Date().timeIntervalSince(runStart)) }   // v24
+                note.used = spec.short + " " + h.lang.uppercased()
                 appendLog(String(format: "engine %@ (%@) %.1f s, attempt %d", spec.id, h.lang, Date().timeIntervalSince(t0), tries))
                 return r
             case .failure(let e):
@@ -48,29 +48,29 @@ enum Chain {
         return ["internet", "network", "timed out", "offline", "no answer", "could not connect", "connection", "keys tried for"].contains { l.contains($0) }
     }
 
-    static func once(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double) -> Result<String, EngineError> {
+    static func once(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double, note: Hear.Note) -> Result<String, EngineError> {
         // v20: a cloud engine goes through Frankfurt first (the relay does its keys and retries); direct only when the relay does not answer
         // v81: Frankfurt or direct, whichever was faster lately, the other as the hedge when the first is late (Routes)
-        if Frankfurt.runsThere(s.id) { return Routes.run(s, source: source, wav: wav, lang: lang, seconds: seconds) }
-        Hear.route = "this Mac"
-        return direct(s, source: source, wav: wav, lang: lang, seconds: seconds)
+        if Frankfurt.runsThere(s.id) { return Routes.run(s, source: source, wav: wav, lang: lang, seconds: seconds, note: note) }
+        note.route = "this Mac"
+        return direct(s, source: source, wav: wav, lang: lang, seconds: seconds, note: note)
     }
 
     /// `clip`: the small copy for the engines that take it (v81, Upload); nil or another engine: the WAV as always
-    static func direct(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double, clip: Clip? = nil) -> Result<String, EngineError> {
+    static func direct(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double, clip: Clip? = nil, note: Hear.Note) -> Result<String, EngineError> {
         switch s.id {
-        case "parakeet": return Ears.server(source, lang: lang, model: "parakeet")
+        case "parakeet": return Ears.server(source, lang: lang, model: "parakeet", note: note)
         case "whisper":
-            if Ears.current == .server { return Ears.server(source, lang: lang) }
+            if Ears.current == .server { return Ears.server(source, lang: lang, note: note) }
             let r = Whisper.transcribe(source, lang: lang)
-            Hear.lastLang = Whisper.lastLang
+            note.lang = Whisper.lastLang
             return r
         case "groq_turbo": return Adapters.groq(model: "whisper-large-v3-turbo", wav, lang: lang, clip: clip)
         case "groq_v3": return Adapters.groq(model: "whisper-large-v3", wav, lang: lang, clip: clip)
         case "cloudflare": return Adapters.cloudflare(wav, lang: lang)
         case "gemini": return Adapters.gemini(wav, lang: lang)
         case "deepgram": return Adapters.deepgram(wav, lang: lang)
-        case "assemblyai": return Assembly.transcribe(wav, lang: lang)
+        case "assemblyai": return Assembly.transcribe(wav, lang: lang, note: note)
         case "speechmatics": return Adapters.speechmatics(wav, lang: lang)
         case "google_v1": return Adapters.googleV1(wav, lang: lang, seconds: seconds)
         case "google_chirp": return Adapters.chirp(wav, lang: lang)

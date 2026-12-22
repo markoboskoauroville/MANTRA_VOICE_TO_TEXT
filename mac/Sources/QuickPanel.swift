@@ -327,7 +327,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         stripe.say("writing down the dictation of \(recentTime[id] ?? "earlier") again…", Ink.amber)
         shared.giveBackKeys()
         DispatchQueue.global(qos: .userInitiated).async {
-            let r = Hear.run(h, wav: History.audio(id))
+            let r = Hear.run(h, wav: History.audio(id)).result
             DispatchQueue.main.async {
                 switch r {
                 case .failure(let e): stripe.say("still not written down: " + e.message, Ink.red); appendLog("panel: retry \(id) failed: \(e.message)")
@@ -389,7 +389,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if let a = frontApp { fix["app"] = a }
         if let o = fixOK { fix["ok"] = o }
         var stats = recentStats
-        stats["lines"] = HotKey.lines() + ["Route: " + (Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct")]
+        stats["lines"] = HotKey.lines() + Stages.lines() + (Ring.order(.assemblyai).first.map { ["AssemblyAI key in use: " + Ring.name(.assemblyai, $0)] } ?? []) + ["Route: " + (Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct")]
         let route = Frankfurt.badge == "FRA" ? "Frankfurt" : "direct"
         var o: [String: Any] = [:]
         o["version"] = appVersion; o["state"] = st; o["elapsed"] = Int(r.elapsed); o["lang"] = h.lang

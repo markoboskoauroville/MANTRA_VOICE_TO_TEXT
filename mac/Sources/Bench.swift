@@ -74,7 +74,7 @@ enum Bench {
                 say("\(s.short): sentence \(i + 1) of 12")
                 guard let pcm = Audio.pcm16k(clip(i)) else { lastErr = "clip unreadable"; break }
                 let t0 = Date()
-                switch Chain.once(s, source: clip(i), wav: Ears.wav16(pcm), lang: "en", seconds: Double(pcm.count) / 16000) {
+                switch Chain.once(s, source: clip(i), wav: Ears.wav16(pcm), lang: "en", seconds: Double(pcm.count) / 16000, note: Hear.Note()) {
                 case .success(let t): scores.append(Scores.accuracy(reference: sentences[i], heard: t)); secs += Date().timeIntervalSince(t0)
                 case .failure(let e):
                     lastErr = e.message; scores.append(-1)

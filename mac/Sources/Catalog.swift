@@ -57,7 +57,7 @@ enum Catalog {
     /// v28 (Marko, 15.11.2026: "order the engines inside the settings by the quality. At the top are the best ones from our
     /// test and down there are the worst ones"): the test of 15.11.2026, one recording of the reference sentence, three
     /// times per engine: exact and fast first; Soniox and ElevenLabs (paid, not tested) last
-    static let qualityRank = ["groq_v3", "whisper", "gemini", "google_chirp", "groq_turbo", "cloudflare", "assemblyai",
+    static let qualityRank = ["assemblyai", "groq_v3", "whisper", "gemini", "google_chirp", "groq_turbo", "cloudflare",
                               "deepgram", "speechmatics", "parakeet", "google_v1", "soniox", "elevenlabs"]
     /// every engine of the catalogue, best first (one not in the ranking goes last)
     static func ranked() -> [String] { qualityRank.filter { byId($0) != nil } + all.map(\.id).filter { !qualityRank.contains($0) } }
@@ -68,8 +68,8 @@ enum Catalog {
     }
 
     // TTT's recommended chains (docs/stt-providers.md), the rest after, so every engine has a place
-    static let orderEN = ["parakeet", "groq_turbo", "cloudflare", "deepgram", "assemblyai", "gemini", "speechmatics", "groq_v3", "whisper", "google_chirp", "google_v1", "soniox", "elevenlabs"]
-    static let orderHR = ["groq_v3", "elevenlabs", "deepgram", "parakeet", "cloudflare", "gemini", "assemblyai", "speechmatics", "groq_turbo", "whisper", "google_chirp", "google_v1", "soniox"]
+    static let orderEN = ["assemblyai", "parakeet", "groq_turbo", "cloudflare", "deepgram", "gemini", "speechmatics", "groq_v3", "whisper", "google_chirp", "google_v1", "soniox", "elevenlabs"]
+    static let orderHR = ["assemblyai", "groq_v3", "elevenlabs", "deepgram", "parakeet", "cloudflare", "gemini", "speechmatics", "groq_turbo", "whisper", "google_chirp", "google_v1", "soniox"]
     static func order(_ lang: String) -> [String] { lang == "en" ? orderEN : orderHR }
 
     /// can this engine run now: a local one where it lives, a cloud one with at least one working key
@@ -97,6 +97,7 @@ enum Catalog {
         let l = lang == "auto" ? "hr" : lang
         func speed(_ id: String) -> Double { Stats.median(id, l) ?? (10 + Double(speedRank.firstIndex(of: id) ?? 99)) }
         return all.map(\.id).sorted { a, b in
+            if (a == "assemblyai") != (b == "assemblyai") { return a == "assemblyai" }      // v95 (Marko): AssemblyAI at the top of every choice
             let pa = byId(a)?.paid ?? false, pb = byId(b)?.paid ?? false
             if pa != pb { return !pa }
             let sa = accuracy(a, l)?.pct ?? -1, sb = accuracy(b, l)?.pct ?? -1

@@ -8,7 +8,7 @@
 // does each is a choice on the stripe, remembered.
 import Foundation
 
-let appVersion = 94
+let appVersion = 95
 let VERSION = appVersion              // the Updater kit reads these two
 let APP_NAME = "Vox to Txt (Mantra)"
 
@@ -284,28 +284,40 @@ let inventions: Set<String> = ["you", "thank you", "thank you.", "thanks for wat
                                "hvala.", "hvala vam", "hvala na gledanju", ".", ""]
 
 enum Hear {
-    /// the language heard in the last take ("en" / "hr"), when the engine says it (or the letters give it away)
-    static var lastLang: String?
-    /// the engine that really wrote the last take down (the one picked, or the one the fallback walk reached)
-    static var used: String?
-    /// v20: the route of the last take: "Frankfurt · Groq 2/8 · 1.1 s there", "direct", "direct (Frankfurt did not answer)", "this Mac"
-    static var route: String?
-
-    static func run(_ engine: HearEngine, wav: URL) -> Result<String, EngineError> {
-        let r = heard(engine, wav: wav)
-        if case .success(let t) = r, inventions.contains(t.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)) {
-            return .failure(EngineError("nothing said (the engine heard only \"\(t)\")"))
-        }
-        return r
+    /// v95: what one hearing found out besides the words. It travels with the job; until v94 it stood in one shared place, and
+    /// a dictation started during "Transcribe again" could get the other one's language and engine.
+    final class Note {
+        private let lock = NSLock()
+        private var _lang: String?, _used: String?, _route: String?
+        private func locked<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }
+        /// the language heard ("en" / "hr"), when the engine says it (or the letters give it away)
+        var lang: String? { get { locked { _lang } } set { locked { _lang = newValue } } }
+        /// the engine that wrote it down
+        var used: String? { get { locked { _used } } set { locked { _used = newValue } } }
+        /// "Frankfurt · Groq 2/8 · 1.1 s there", "direct", "direct (Frankfurt did not answer)", "this Mac"
+        var route: String? { get { locked { _route } } set { locked { _route = newValue } } }
+        /// a piece of a take: its time is not the time he waits, so it stays out of the statistics
+        let piece: Bool
+        init(piece: Bool = false) { self.piece = piece }
     }
+    struct Heard {
+        let result: Result<String, EngineError>
+        var lang: String?, used: String?, route: String?
+        /// the language for the corrections: the one asked for, in AUTO the one heard
+        func language(_ asked: String) -> String { asked == "auto" ? (lang.flatMap { ["en", "hr"].contains($0) ? $0 : nil } ?? "auto") : asked }
+    }
+    static func invented(_ t: String) -> Bool { inventions.contains(t.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)) }
 
-    static func heard(_ engine: HearEngine, wav source: URL) -> Result<String, EngineError> {
-        lastLang = nil; used = nil; route = nil
-        let r = Chain.run(engine, source: source)
-        if case .success(let t) = r, engine.lang == "auto", lastLang == nil {
-            lastLang = t.range(of: "[čćšžđČĆŠŽĐ]", options: .regularExpression) != nil ? "hr" : nil
+    /// `through`: the engine's walk (the self test puts its own in)
+    static func run(_ engine: HearEngine, wav: URL, piece: Bool = false,
+                    through: (HearEngine, URL, Note) -> Result<String, EngineError> = { Chain.run($0, source: $1, note: $2) }) -> Heard {
+        let n = Note(piece: piece)
+        var r = through(engine, wav, n)
+        if case .success(let t) = r {
+            if engine.lang == "auto", n.lang == nil, t.range(of: "[čćšžđČĆŠŽĐ]", options: .regularExpression) != nil { n.lang = "hr" }
+            if invented(t) { r = .failure(EngineError("nothing said (the engine heard only \"\(t)\")")) }
         }
-        return r
+        return Heard(result: r, lang: n.lang, used: n.used, route: n.route)
     }
 }
 
@@ -487,7 +499,16 @@ enum Assembly {
     }
 
     // ONE KEY FOR THE WHOLE JOB (keyring.md §2b): the upload belongs to the account that made it
-    static func transcribe(_ audio: Data, lang: String) -> Result<String, EngineError> {
+    static func transcribe(_ audio: Data, lang: String, note: Hear.Note) -> Result<String, EngineError> {
+        if lang == "en", Live.on {                             // v95: one request instead of upload, job and polls
+            let r = Live.whole(audio)
+            switch r {
+            case .success: note.lang = "en"; return r
+            case .failure(let e):
+                if Chain.isNetwork(e.message) { return r }     // the line, not the endpoint: Chain waits and tries again
+                appendLog("assemblyai: the one-request way failed (\(e.message)), upload and job instead")
+            }
+        }
         let language: [String: Any] = lang == "auto"
             ? ["language_detection": true, "language_detection_options": ["expected_languages": ["en", "hr"]]]
             : ["language_code": lang]
@@ -504,7 +525,7 @@ enum Assembly {
                 let j = json(poll.data)
                 switch j["status"] as? String {
                 case "completed":
-                    Hear.lastLang = j["language_code"] as? String
+                    note.lang = j["language_code"] as? String
                     return .ok((j["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
                 // quota-and-fallback.md trap 3: a failed job arrives as HTTP 200; its words decide
                 case "error": return .fail(Failure(status: 400, body: "{\"error\": \(String(reflecting: j["error"] as? String ?? "error"))}", headers: [:]))

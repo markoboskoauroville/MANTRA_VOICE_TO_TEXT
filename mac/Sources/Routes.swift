@@ -102,16 +102,16 @@ enum Routes {
     }
 
     /// one cloud engine, by the faster route, the other as the hedge
-    static func run(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double) -> Result<String, EngineError> {
+    static func run(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double, note: Hear.Note) -> Result<String, EngineError> {
         let small = Upload.wanted(s) ? Upload.small(source: source, wav: wav, seconds: seconds) : Clip.wav(wav)
         let relayClip = (small.ext == "wav" || Frankfurt.relayVersion >= 5) ? small : Clip.wav(wav)     // an old relay knows only the WAV
         let force = UserDefaults.standard.string(forKey: "routeForce").flatMap(RouteID.init(rawValue:))
         let relayOK = Frankfurt.on && force != .direct && Frankfurt.usable && !(lang == "auto" && Frankfurt.relayVersion < 2)
         let directOK = Catalog.available(s) && force != .frankfurt
 
-        func direct() -> Result<String, EngineError> { Chain.direct(s, source: source, wav: wav, lang: lang, seconds: seconds, clip: small) }
+        func direct() -> Result<String, EngineError> { Chain.direct(s, source: source, wav: wav, lang: lang, seconds: seconds, clip: small, note: note) }
         guard relayOK else {
-            Hear.route = Frankfurt.on && force != .direct ? "direct (Frankfurt did not answer)" : "direct"
+            note.route = Frankfurt.on && force != .direct ? "direct (Frankfurt did not answer)" : "direct"
             let t = Date(), r = direct()
             if case .success = r { RouteStats.note(.direct, audio: seconds, secs: Date().timeIntervalSince(t)) }
             return r
@@ -155,27 +155,27 @@ enum Routes {
                 seen.insert(r)
                 switch d.result {
                 case .success(let text)?:
-                    Hear.route = d.label + (r != first ? (hedgedLate ? " (\(first.title) was late)" : " (\(first.title) did not answer)") : "")
+                    note.route = d.label + (r != first ? (hedgedLate ? " (\(first.title) was late)" : " (\(first.title) did not answer)") : "")
                     return .success(text)
                 case .failure(let e)?: failed[r] = .failure(e)
                 case nil: failed[r] = .failure(EngineError("Frankfurt: the relay did not answer"))
                 }
                 // the relay answered with the engine's own refusal: that is the answer (v20), not asked again direct
                 if r == .frankfurt, !started.contains(.direct), case .failure(let e)? = d.result, !Chain.isNetwork(e.message) {
-                    Hear.route = d.label
+                    note.route = d.label
                     return .failure(e)
                 }
             }
             if started.count == 1 {
                 guard directOK else {                       // no key on this Mac: the relay was the only way
-                    Hear.route = "Frankfurt"
+                    note.route = "Frankfurt"
                     return failed[first] ?? .failure(EngineError("Frankfurt: no answer"))
                 }
                 start(second); started.append(second)       // the first failed to connect before it was late: the other at once
                 continue
             }
             if seen.count >= 2 {
-                Hear.route = first == .frankfurt ? "direct (Frankfurt did not answer)" : "Frankfurt (direct did not answer)"
+                note.route = first == .frankfurt ? "direct (Frankfurt did not answer)" : "Frankfurt (direct did not answer)"
                 return failed[.direct] ?? failed[.frankfurt] ?? .failure(EngineError("no answer"))
             }
         }

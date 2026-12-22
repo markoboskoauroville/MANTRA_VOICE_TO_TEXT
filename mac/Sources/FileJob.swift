@@ -263,7 +263,7 @@ enum FileJobs {
         case "soniox": return Stamped.soniox(wav, lang: lang)
         case "cloudflare": return Stamped.cloudflare(wav, lang: lang)
         default:
-            let r = Chain.once(s, source: url ?? URL(fileURLWithPath: "/dev/null"), wav: wav, lang: lang, seconds: seconds)
+            let r = Chain.once(s, source: url ?? URL(fileURLWithPath: "/dev/null"), wav: wav, lang: lang, seconds: seconds, note: Hear.Note())
             switch r {
             case .success(let t): return .success((t, []))
             case .failure(let e): return .failure(e)
@@ -578,11 +578,11 @@ enum FileAPI {
         hearLock.lock(); defer { hearLock.unlock() }
         let t0 = Date()
         let r = Hear.run(e, wav: url)
-        let usedTitle = Hear.used ?? e.title
-        var out: [String: Any] = ["engine": Stats.decorate(hear: usedTitle), "engine_id": id, "route": Hear.route ?? "",
-                                  "lang": Hear.lastLang ?? lang, "secs": (Date().timeIntervalSince(t0) * 100).rounded() / 100,
+        let usedTitle = r.used ?? e.title
+        var out: [String: Any] = ["engine": Stats.decorate(hear: usedTitle), "engine_id": id, "route": r.route ?? "",
+                                  "lang": r.lang ?? lang, "secs": (Date().timeIntervalSince(t0) * 100).rounded() / 100,
                                   "text_mode": TextMode.current.rawValue]
-        switch r {
+        switch r.result {
         case .success(let t): out["ok"] = true; out["text"] = corrected(t)
         case .failure(let err): out["ok"] = false; out["text"] = ""; out["error"] = err.message
         }
