@@ -2,7 +2,7 @@
 - Gone: Pill, Magnet, BlobHome, HoverCard, RecordBar, SuggestStrip, the blob switches (`blobOpen`, `autoHide`, `lineBelow`), the second microphone output of voice activation that fed only the bar's yellow meter. Kept, moved: MicBands.swift (ellipse, cut at pauses), StatusLine.swift (the words in the menu bar).
 - Where its controls are now: language, engine, text mode, Copy it = settings page; Pause / Continue = Dictate tab, under the record button, only while a take records (`/api/do pause`); STYLE = "Fix grammar and style". Lost, accepted by S: click-to-copy on VOX, a click on a suggestion (Option+Space takes the first).
 - Pin: .github/ci/no_floating_bar.sh fails the build if any of it comes back.
-- Build state: PUSHED, NOT BUILT, NEVER COMPILED (run 51166086688: no Mac runner after 15 min, not a compile error; started again once). v98 is installed. v99's code is in v100 and is not compiled either.
+- Build state: v100 did not compile (run 51166086688, second try: `HotKey.hint`, removed with the hover card, was still asked for in the self test). v101 = v100 with that one line corrected. v98 is installed. v99's code is in v100 and is not compiled either.
 - Proven: page tests (controls, panels, hidden, search), settings_search_test, the pin, `-parse` on every Swift file. NOT proven: the Swift types, --selftest, anything on screen, Pause on a real dictation.
 - Next: `gh run view 51166086688`; green: `appinstall markoboskoauroville/MANTRA_VOICE_TO_TEXT "Vox to Txt (Mantra).app" v100` when idle, /health says 100, wincap at start / while dictating / pointer 3 s on VOX, a click opens the settings page.
 

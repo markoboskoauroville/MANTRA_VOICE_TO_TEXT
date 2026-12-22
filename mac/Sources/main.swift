@@ -1068,7 +1068,7 @@ if CommandLine.arguments.contains("--selftest") {
     }
     for (name, ok) in SettingsFind.selfTests() { t("settings search: " + name, ok) }       // v91
     let keyLines = HotKey.lines(en: "F5", hr: "F6")        // v93: both keys, from the settings
-    t("keys: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") } && HotKey.hint(en: "F5", hr: "F6") == "Press F5 for English or F6 for Croatian, and talk")
+    t("keys: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") })
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89

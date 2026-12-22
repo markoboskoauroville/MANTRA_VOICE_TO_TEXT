@@ -1,7 +1,7 @@
 # Lessons
 
 ## v100 (22.12.2026): removing a window that 20 files know
-- `swiftc -frontend -parse` finds only broken syntax. A call to something deleted (`strip.hide()`, `stripe.refresh()`) passes it: list the deleted members from the old file and search the new sources for each one.
+- `swiftc -frontend -parse` finds only broken syntax. A call to something deleted (`strip.hide()`, `stripe.refresh()`) passes it: list the deleted members from the old file and search the new sources for each one, the self test in main.swift included (`HotKey.hint` stopped v100 there).
 - A pin that searches for a bare word catches innocent names ("autohide" is in `autohidesScrollers`): pin the quoted key.
 - A removal over 20 files is two steps: edit, then build and install.
 
