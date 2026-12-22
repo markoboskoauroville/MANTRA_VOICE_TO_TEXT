@@ -179,3 +179,8 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 ## v89-v90 (22.12.2026): the Retranscribe tab
 - Dashboard tab: takes with kept audio, player, transcribe again (engine + language), grammar / style on the recorded text, two versions side by side, keep / undo. Retake.swift; actions `take_*` through /api/do; reads /api/takes, /api/take, /api/take/audio.
 - Test without a voice: `python3 tests/retranscribe_live.py /full/noisy.wav [engine engine]` on the running app (makes a take, checks, undoes, deletes it; `--keep` leaves it). Style costs one Opus call (about $0.004).
+
+## v93 (22.12.2026): Retranscribe starts from the set engine, both keys named
+- "Transcribe again" = the other language (`Retake.otherLang`) + the engine set for it (`Slot.engine`), read only; an engine picked there is for one run. The old History window writes no setting.
+- F1 English and F2 Croatian (hrvatski) come from `HotKey.hint` / `HotKey.lines`; never write "F1" alone in a text.
+- Live check: `python3 tests/again_live.py /full/noisy.wav 0`. Real keys in the dashboard: click its title bar first (Vox is not made active by System Events), check with `macro where`.
