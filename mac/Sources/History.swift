@@ -37,7 +37,7 @@ struct Entry: Codable {
     }
     mutating func keep(_ n: Int) -> Bool {
         guard versions.indices.contains(n), n != keptIndex else { return false }
-        steps = (steps ?? []) + [TakeStep(what: "kept version \(n + 1)", count: versions.count, kept: kept)]
+        steps = (steps ?? []) + [TakeStep(what: "the choice of version \(n + 1)", count: versions.count, kept: kept)]
         kept = n
         return true
     }

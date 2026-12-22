@@ -107,7 +107,7 @@ enum Retake {
             guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failure(EngineError("nothing heard")) }
             var lang = h.lang
             if lang == "auto", let l = Hear.lastLang, ["en", "hr"].contains(l) { lang = l }
-            let text = Fix.after(Fix.before(corrected(words), lang: lang), lang: lang)
+            let text = Fix.after(Fix.before(corrected(words), lang: lang), lang: lang).trimmingCharacters(in: .whitespacesAndNewlines)      // Groq begins with a space
             return .success(Version(at: Date(), hear: Hear.used ?? h.title, style: againStyle, lang: h.lang, heard: words, text: text))
         }
     }

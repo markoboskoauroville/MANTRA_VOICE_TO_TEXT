@@ -141,7 +141,7 @@ const srv = http.createServer((q, r) => {
   await go('settings'); await p.click('[data-tab=settings] .pn-menu-b'); await p.click('[data-tab=settings] [data-pn-a=reset]'); await p.waitForTimeout(800); t('reset', await order('settings') === first, await order('settings'));
   if (live && Object.keys(keep).length) await p.request.post(lay, { data: keep });
   }
-  if (!live) { S.stamp = 'b'; S.version = 90; await p.waitForTimeout(3200); t('page loads itself again after an update', (await p.textContent('#ver')) === 'Version 90', 0); refuse = true; srv.close(); srv.closeAllConnections(); await p.waitForTimeout(2500); t('says when the app is not running', (await p.textContent('#state')) === 'not running', await p.textContent('#state')); }
+  if (!live) { S.stamp = 'b'; S.version = 91; await p.waitForTimeout(3200); t('page loads itself again after an update', (await p.textContent('#ver')) === 'Version 91', 0); refuse = true; srv.close(); srv.closeAllConnections(); await p.waitForTimeout(2500); t('says when the app is not running', (await p.textContent('#state')) === 'not running', await p.textContent('#state')); }
   t('no page errors', !errs.length, errs);
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
