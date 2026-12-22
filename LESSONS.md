@@ -1,5 +1,10 @@
 # Lessons
 
+## v88 (22.12.2026): the dashboard
+- `appinstall` looks for the running app with pgrep and the name as a pattern: "(Mantra)" is a group there, so a running "Vox to Txt (Mantra)" is not seen, the files are replaced under it and the OLD version goes on answering. After an install read `/health` for the version; if it is old: POST /debug/do quit, then open.
+- A class with `display:flex` beats the `hidden` attribute: `[hidden]{display:none!important}` once per page.
+- An Accessibility press opens the window on top but does not make Vox the active app; check the window order (CGWindowList), not only the frontmost process.
+
 ## v70-v71 (24.11.2026): the blob below the glass, corrections from the menu bar
 - A saved window place must be checked against the screens that exist NOW, at every restore and every screen change. A turned display left a place 177 pt below the BenQ; "visible" for AppKit is not "on a screen". The menu label must come from the real state.
 - A remembered text box of another app is a trap for a command that acts on "the selection": use the box of the front app only. Firefox shows no text box in Accessibility until the page is clicked: have a blind way (⌘C / ⌘V) and say so.

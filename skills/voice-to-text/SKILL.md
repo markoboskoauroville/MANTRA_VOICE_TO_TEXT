@@ -170,3 +170,8 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 - Tests: `--selftest`; `node tests/settings_page_test.cjs <folder>`; with `live` against the running app (changes no setting).
 - Install only when /debug/state says idle and the log is quiet for 12 s: POST /debug/do quit, replace the bundle, open by full path, `oneapp clean`.
 - Run log: 22.12.2026, v87 built (run 50971635678), installed, proven live; waiting for Marko's first F1 dictation in it. For v88: "Style + Correct" is cut by a letter in its box; the favicon line is already in the source.
+
+## v88 (22.12.2026): the dashboard
+- A click on VOX opens http://127.0.0.1:8865/dashboard in its own window, tabs Dictate, Retranscribe, History, Engines, Text, Statistics, Settings (#tab in the address). Settings through /api/set, the panel's actions through POST /api/do {action, value} = QuickPanel.perform; state in /api/state `live`. The small v85 panel opens only by POST /debug/do open.
+- Tests: `node tests/dashboard_test.cjs <folder> controls` and `... panels` (run both at once), `... live` (changes no setting).
+- After `appinstall` read /health: with "(Mantra)" in the name it does not see the running copy; quit through the door, then open.
