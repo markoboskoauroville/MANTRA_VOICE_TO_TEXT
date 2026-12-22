@@ -35,10 +35,16 @@ final class Chunker {
     private let work = DispatchQueue(label: "vox-chunks")        // one chunk at a time, in order
     // v95: how a take is cut. `classic` = v86, one piece after the other at a long pause. AssemblyAI: `live` (English) sends every
     // moment as it is spoken and changes to a new request at a short pause, `pieces` (Croatian) sends each piece at its pause.
-    enum Mode { case classic, live, pieces
-        static func of(_ h: HearEngine) -> Mode { !Live.on || h.id != "assemblyai" ? .classic : h.lang == "en" ? .live : h.lang == "hr" ? .pieces : .classic }
-        var after: Double { self == .live ? 60 : 15 }          // s before the first short pause may cut
-        var limit: Double { self == .live ? 110 : 40 }         // the live endpoint refuses 120 s
+    // v99, Chirp 3 (en, hr): `sentences` = a cut at every pause of 0.4 s once a piece is 3 s long, so at release only the last
+    // sentence is waited for. Google's own streaming was about 0.15 s faster still (22.12.2026) but needs gRPC; this is the same request as ever.
+    enum Mode { case classic, live, pieces, sentences
+        static func of(_ h: HearEngine) -> Mode {
+            if h.id == "google_chirp" { return Chirp.whileTalking && h.lang != "auto" ? .sentences : .classic }
+            return !Live.on || h.id != "assemblyai" ? .classic : h.lang == "en" ? .live : h.lang == "hr" ? .pieces : .classic
+        }
+        var after: Double { self == .live ? 60 : self == .sentences ? 3 : 15 }          // s before the first short pause may cut
+        var limit: Double { self == .live ? 110 : self == .sentences ? 50 : 40 }         // the live endpoint refuses 120 s, Chirp 60 s
+        var pause: Double { self == .sentences ? 0.4 : Chunker.shortPause }
     }
     static let shortPause = 0.3                                 // cut in its middle: 0.15 s of quiet on both sides
     /// how much of the end is not sent yet, so that a cut can still fall there
@@ -130,8 +136,9 @@ final class Chunker {
         }
         if mode != .classic {
             let secs = Double(samples.count) / rate
-            if secs >= mode.after, Double(silentFrames) * 0.02 >= Chunker.shortPause {
-                cut(at: samples.count - Int(rate * Chunker.shortPause / 2), why: "short pause")
+            let heard = mode != .sentences || Double(speechFrames) * 0.02 >= 0.4          // a piece of quiet alone is not sent
+            if heard, secs >= mode.after, Double(silentFrames) * 0.02 >= mode.pause {
+                cut(at: samples.count - Int(rate * mode.pause / 2), why: "short pause")
             } else if secs >= mode.limit {                      // no pause: the quietest frame of the last 2 s
                 let last = Array(frameDBs.suffix(95)), qi = last.indices.min(by: { last[$0] < last[$1] }) ?? 0
                 cut(at: samples.count - (last.count - 1 - qi) * Int(rate * 0.02), why: "no pause")
@@ -235,7 +242,7 @@ final class Chunker {
 
     // MARK: the end of the take (Stripe.process, off the main thread)
 
-    struct Outcome { let text: String?; let partial: String; let chunks: Int; let failed: [Int]; let log: [String]; let lang, used, route: String? }
+    struct Outcome { var parts: [String] = []; let text: String?; let partial: String; let chunks: Int; let failed: [Int]; let log: [String]; let lang, used, route: String? }
 
     /// the voice has ended: what is left goes out at once (called first of all; collect() then only waits)
     func close() {
@@ -270,14 +277,14 @@ final class Chunker {
         lock.lock(); let log = cutsLog, n = notes; lock.unlock()
         appendLog("chunks: \(list.count) pieces, " + (failed.isEmpty ? "all written down" : "not written down: \(failed)") + " · " + log.joined(separator: "; "))
         work.async { try? FileManager.default.removeItem(at: d) }        // the whole recording is in History
-        return Outcome(text: failed.isEmpty && !joined.isEmpty && !Hear.invented(joined) ? joined : nil, partial: joined, chunks: list.count, failed: failed, log: log, lang: n.lang, used: n.used, route: n.route)
+        return Outcome(parts: parts, text: failed.isEmpty && !joined.isEmpty && !Hear.invented(joined) ? joined : nil, partial: joined, chunks: list.count, failed: failed, log: log, lang: n.lang, used: n.used, route: n.route)
     }
 
     // MARK: the measurement without a voice: --chunk-test <audio> [engine] [lang]
 
     /// plays a recording through the chunker in real time (as a microphone would), then compares the time from "stop" to the
     /// text with the whole file written down the old way
-    static func test(_ file: URL, engine: HearEngine) -> Int32 {
+    static func test(_ file: URL, engine: HearEngine, only: Bool = false) -> Int32 {
         guard let f = try? AVAudioFile(forReading: file),
               let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: f.processingFormat.sampleRate, channels: 1, interleaved: false),
               let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)) else { print("cannot read \(file.path)"); return 2 }
@@ -285,6 +292,7 @@ final class Chunker {
         _ = fmt
         guard let ch = buf.floatChannelData else { print("not float audio"); return 2 }
         let n = Int(buf.frameLength), rate = f.processingFormat.sampleRate
+        if engine.id == "google_chirp", let k = Ring.order(.chirp).first?.key { Chirp.prepare(k) }     // as at key down
         let c = Chunker()
         c.begin(engine, force: true)
         print(String(format: "file %.1f s at %.0f Hz, engine %@, pause %.1f s", Double(n) / rate, rate, engine.title, pauseSeconds))
@@ -305,6 +313,8 @@ final class Chunker {
         for l in out?.log ?? [] { print("  " + l) }
         print(String(format: "CUT AT PAUSES: %.2f s from stop to text (%d pieces%@)", chunked, out?.chunks ?? 0, (out?.failed.isEmpty ?? true) ? "" : ", failed \(out!.failed)"))
         print("  text: " + (out?.text ?? out?.partial ?? "(no cut: the old way)"))
+        for (n, p) in (out?.parts ?? []).enumerated() { print("  piece \(n + 1): " + p) }
+        if only { return out?.text == nil ? 1 : 0 }
         let w0 = Date()
         let whole = Hear.run(engine, wav: file).result
         let wholeSecs = Date().timeIntervalSince(w0)
@@ -357,6 +367,22 @@ final class Chunker {
         out.append(("Croatian pieces of 15 to 40 s, each cut in the middle of a pause \(cuts.map { Int($0) })", Mode.of(HearEngine(id: "assemblyai", lang: "hr")) != .pieces || (cuts.count >= 3 && cuts.allSatisfy { $0 >= 15 && $0 <= 40 } && ends.allSatisfy { $0 > 9.5 && $0 < 9.95 })))
         c.discard()
         out.append(("AUTO and other engines are cut as before", Mode.of(HearEngine(id: "assemblyai", lang: "auto")) == .classic && Mode.of(HearEngine(id: "groq_turbo", lang: "en")) == .classic))
+        // Chirp 3: 20 s with a pause of 0.6 s every 5 s: a cut in each pause, 0.2 s after the last word; off = as before
+        let q = Chunker()
+        var parts: [Double] = []
+        q.probe = { parts.append($0) }
+        q.begin(HearEngine(id: "google_chirp", lang: "hr"), force: true)
+        q.mode = .sentences
+        let talk = (0..<Int(19.4 * rate)).map { i -> Float in
+            (Double(i) / rate).truncatingRemainder(dividingBy: 5) > 4.4 ? Float.random(in: -0.0005...0.0005) : Float(sin(Double(i) * 0.2)) * 0.3 }
+        talk.withUnsafeBufferPointer { p in for i in stride(from: 0, to: talk.count, by: 512) { q.feed(p.baseAddress! + i, count: min(512, talk.count - i), stride: 1, rate: rate) } }
+        q.close()
+        var sum = 0.0
+        let where_ = parts.map { s -> Double in sum += s; return sum }
+        out.append(("Chirp 3: a piece for each sentence, cut in the pause, nothing lost \(where_.map { ($0 * 10).rounded() / 10 })",
+                    parts.count == 4 && where_.dropLast().allSatisfy { let r = $0.truncatingRemainder(dividingBy: 5); return r > 4.5 && r < 4.75 } && abs(sum - 19.4) < 0.05))
+        q.discard()
+        out.append(("Chirp 3 switch: on = sentences for en and hr, AUTO and off = as before", ["en", "hr", "auto"].map { Mode.of(HearEngine(id: "google_chirp", lang: $0)) } == (Chirp.whileTalking ? [.sentences, .sentences, .classic] : [.classic, .classic, .classic])))
         let l = Stages.lines([Stages.Take(lang: "en", engine: "assemblyai", closing: 100, words: 400, text: 50, typing: 50)])
         out.append(("the statistics say the time from release to typed", l.count == 1 && l[0].hasPrefix("English, release to typed: 0.6 s")))
         out.append(("AssemblyAI is first in every list", ["en", "hr", "auto"].allSatisfy { Catalog.menuOrder($0).first == "assemblyai" && Catalog.order($0).first == "assemblyai" } && Catalog.ranked().first == "assemblyai"))

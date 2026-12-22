@@ -148,7 +148,8 @@ enum Adapters {
                 let b: [String: Any] = ["config": ["autoDecodingConfig": [String: Any](), "languageCodes": codes, "model": "chirp_3"], "content": wav.base64EncodedString()]
                 let r = request(Chirp.address(project: project),
                                 headers: ["Authorization": "Bearer " + tok, "Content-Type": "application/json"], body: jsonBody(b))
-                return .from(call(r)) { googleWords($0) }
+                return .from(Chirp.race(after: Chirp.late(Double(wav.count) / 32000), good: { $0.status == 200 },
+                                        { call(r, timeout: 20) }, { call(r, timeout: 20, on: Chirp.spare) })) { googleWords($0) }
             }
         }
     }
@@ -224,6 +225,32 @@ enum Chirp {
         get { valid(UserDefaults.standard.string(forKey: "chirpRegion")) }
         set { UserDefaults.standard.set(newValue, forKey: "chirpRegion") }
     }
+    /// v99: each sentence is sent at its pause while he talks (Chunker, mode `sentences`); off = the whole take after release
+    static var whileTalking: Bool {
+        get { UserDefaults.standard.object(forKey: "chirpWhileTalking") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "chirpWhileTalking") }
+    }
+    // v99: one request in about 60 stood still for 24 to 54 s while the ones beside it were answered in 1 s (22.12.2026). A late one is asked
+    // again on another connection, the first good answer counts (the seconds of that piece are then used twice).
+    static let spare = URLSession(configuration: .ephemeral)
+    static func late(_ seconds: Double) -> Double { 2 + 0.15 * seconds }          // the slowest of the 40 ordinary answers: 2.1 s for 5 s, 4.3 s for 19 s
+    static func race<T>(after: Double, good: @escaping (T) -> Bool, _ one: @escaping () -> T, _ two: @escaping () -> T) -> T {
+        let c = NSCondition()
+        var got: [T] = []
+        func go(_ f: @escaping () -> T) { DispatchQueue.global(qos: .userInitiated).async { let v = f(); c.lock(); got.append(v); c.signal(); c.unlock() } }
+        go(one)
+        c.lock(); defer { c.unlock() }
+        let until = Date().addingTimeInterval(after)
+        while got.isEmpty, c.wait(until: until) {}
+        if let v = got.first { return v }
+        appendLog(String(format: "chirp: no answer after %.1f s, asked again on another connection", after))
+        go(two)
+        while true {
+            if let v = got.first(where: good) { return v }
+            if got.count == 2 { return got[1] }
+            c.wait()
+        }
+    }
     static func host(_ region: String = Chirp.region) -> String { "https://\(region)-speech.googleapis.com" }
     static func address(project: String, region: String = Chirp.region) -> String { "\(host(region))/v2/projects/\(project)/locations/\(region)/recognizers/_:recognize" }
 
@@ -248,7 +275,12 @@ enum Chirp {
     }
 
     static func selfTests() -> [(String, Bool)] {
-        [("Europe unless another region is chosen", valid(nil) == "eu" && valid("us") == "us" && valid("mars") == "eu"),
+        let t0 = Date(), slow = { () -> Int in Thread.sleep(forTimeInterval: 2); return 1 }
+        let second = race(after: 0.1, good: { $0 > 0 }, slow, { 2 }), quick = race(after: 1, good: { $0 > 0 }, { 1 }, { 2 })
+        let rescued = race(after: 0.1, good: { $0 > 0 }, { () -> Int in Thread.sleep(forTimeInterval: 0.4); return 3 }, { -1 })
+        return [("a request that stands still is overtaken, a quick one is asked once, a failed second waits for the first",
+                 second == 2 && quick == 1 && rescued == 3 && Date().timeIntervalSince(t0) < 1.5),
+         ("Europe unless another region is chosen", valid(nil) == "eu" && valid("us") == "us" && valid("mars") == "eu"),
          ("the region is in the host and in the path", address(project: "p", region: "eu") == "https://eu-speech.googleapis.com/v2/projects/p/locations/eu/recognizers/_:recognize"
             && address(project: "p", region: "us") == "https://us-speech.googleapis.com/v2/projects/p/locations/us/recognizers/_:recognize"),
          ("the stages say the paste, and the clipboard apart", Stages.line(Stages.Take(lang: "en", engine: "google_chirp", closing: 40, words: 1500, text: 80, typing: 100), after: 600)

@@ -1722,7 +1722,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--chunk-test"), i + 1 < Command
     let eng = i + 2 < a.count ? a[i + 2] : Slot.engine("en")
     let lang = i + 3 < a.count ? a[i + 3] : "en"
     guard Catalog.byId(eng) != nil, HearEngine.langs.contains(lang) else { print("engine ids: " + Catalog.all.map(\.id).joined(separator: ", ")); exit(2) }
-    exit(Chunker.test(URL(fileURLWithPath: a[i + 1]), engine: HearEngine(id: eng, lang: lang)))
+    exit(Chunker.test(URL(fileURLWithPath: a[i + 1]), engine: HearEngine(id: eng, lang: lang), only: a.contains("--only")))       // --only: the pieces alone, one transcription
 }
 
 // --panel-shot <png> [idle|recording]: v85's quick panel drawn off screen with an example state (never on his screen)

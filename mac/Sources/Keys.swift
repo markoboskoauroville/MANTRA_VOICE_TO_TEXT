@@ -328,13 +328,13 @@ enum Ring {
 }
 
 // The one HTTP call the ring's jobs make: the status, the body and the headers, a User-Agent always (Cloudflare 1010).
-func call(_ req: URLRequest, timeout: TimeInterval = 120) -> (status: Int, data: Data, headers: [AnyHashable: Any], error: String?) {
+func call(_ req: URLRequest, timeout: TimeInterval = 120, on session: URLSession = .shared) -> (status: Int, data: Data, headers: [AnyHashable: Any], error: String?) {
     var r = req
     r.timeoutInterval = timeout
     if r.value(forHTTPHeaderField: "User-Agent") == nil { r.setValue("VoiceToTextMantra/\(appVersion) (macOS)", forHTTPHeaderField: "User-Agent") }
     var out: (Int, Data, [AnyHashable: Any], String?) = (0, Data(), [:], nil)
     let done = DispatchSemaphore(value: 0)
-    URLSession.shared.dataTask(with: r) { data, resp, err in
+    session.dataTask(with: r) { data, resp, err in
         let h = resp as? HTTPURLResponse
         out = (h?.statusCode ?? 0, data ?? Data(), h?.allHeaderFields ?? [:], err?.localizedDescription)
         done.signal()

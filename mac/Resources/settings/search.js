@@ -25,6 +25,7 @@ var SettingsSearch = (function () {
     s("engine_order", "Engine order", "Best first or by family.", "Engines", "sort stars family redoslijed", null, ["Engines", "engineOrder"]),
     s("frankfurt", "Frankfurt relay", "Send the audio through the relay in Frankfurt.", "Route and engine keys", "server route direct network speed fra posluzitelj ruta", ["engines", k("frankfurt")], ["Keys", "frankfurt"]),
     s("chirp_region", "Chirp 3 region", "Where Google writes it down.", "Route and engine keys", "google chirp europe us eu speed fast location regija europa amerika brzina", ["engines", k("chirp_region")]),
+    s("chirp_talking", "Chirp 3 while you talk", "Each sentence is sent at its pause.", "Route and engine keys", "google chirp speed fast pause sentence pieces live brzina pauza recenica", ["engines", k("chirp_talking")]),
     s("key_list", "Engine keys", "How many keys each engine has, how many are resting.", "Route and engine keys", "api key keys number kljuc kljucevi assemblyai groq deepgram speechmatics gemini google cloudflare soniox elevenlabs anthropic claude", ["engines", "#pr"]),
     s("keys", "Import keys", "The API keys of the engines, from a file.", "Route and engine keys", "api key assemblyai groq deepgram speechmatics gemini google cloudflare soniox elevenlabs anthropic claude kljuc kljucevi uvoz", ["engines", "[data-open=window]"], ["Keys", "importKeys"]),
     s("retest", "Re-test keys", "Try every key again, free.", "Route and engine keys", "api key check kljuc provjera", null, ["Keys", "retestKeys"]),

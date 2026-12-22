@@ -73,6 +73,7 @@ enum SettingsPage {
 
     static let switches: [String: (() -> Bool, (Bool) -> Void)] = [
         "cut": ({ Chunker.on }, { Chunker.on = $0 }),
+        "chirp_talking": ({ Chirp.whileTalking }, { Chirp.whileTalking = $0 }),
         "corrections": ({ Fix.on }, { Fix.on = $0 }),
         "suggestions": ({ TypingSuggest.on }, { TypingSuggest.on = $0 }),
         "paste": ({ Prefs.pasteFallback }, { Prefs.pasteFallback = $0 }),

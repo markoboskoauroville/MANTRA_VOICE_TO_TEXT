@@ -532,4 +532,4 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 
 > work on speeding up ... this chirp thing. Vox engine on my Mac. I want it to be as fast as possible. This is too slow and unacceptable. (22.12.2026)
 
-- **Status:** v98 installed, first slice (queue CS1): Chirp 3 in Europe instead of the US (a setting), token and connection ready at key down. Next, CS2: pieces sent while he talks.
+- **Status:** v98 installed, first slice (queue CS1): Chirp 3 in Europe instead of the US (a setting), token and connection ready at key down. v99 (CS2): each sentence is sent at its pause while he talks; a request that stands still is asked again on another connection.
