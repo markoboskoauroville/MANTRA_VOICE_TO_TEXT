@@ -8,7 +8,7 @@ triggers: "Voice to Text (Mantra), Marko's Mac dictation app (repo MANTRA_VOICE_
 Marko, 10.11.2026: "upgrade my local app, my voice-to-text app, to have the same features as my TTT app for voice transcription with all these models and everything. Same copy."
 
 ## SPACE (where it happens)
-- The Mac. Repo ~/Developer/MANTRA_VOICE_TO_TEXT (markoboskoauroville), Swift in mac/Sources, app /Applications/Voice to Text (Mantra).app, bundle com.mantra.voicetotext, log ~/Library/Logs/voice-to-text-mantra.log, data ~/Library/Application Support/Voice to Text (Mantra) (keys.json 0600, ring.json, history/).
+- The Mac. Repo ~/Developer/MANTRA_VOICE_TO_TEXT (markoboskoauroville), Swift in mac/Sources, app /Applications/Vox to Txt (Mantra).app (renamed in v39; the only copy: after every install `oneapp clean "Vox to Txt"`), bundle com.mantra.voicetotext, log ~/Library/Logs/voice-to-text-mantra.log, data ~/Library/Application Support/Voice to Text (Mantra) (keys.json 0600, ring.json, history/).
 - Compiled only by GitHub Actions (workflow build.yml, release vN Latest); the Mac downloads, signs "Mantra Apps", quits the old copy by AX, opens the new one. Never swiftc here.
 - Key notes: ~/Downloads/API (only files named groq, deepgram, assembly, speechmatics, soniox, eleven, gemini, google-stt, cloudflare-workers, claude, anthropic, haiku are read).
 - Twin: TTT_MINI (the Android keyboard, another owner) and the CLI scribe (MAC_TRANSCRIBER).
@@ -163,3 +163,10 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 - Switches: `cutAtPauses` (default on), `cutPauseSeconds`; door actions `cut`, `cut_seconds <1-5>`; state `cut`, `cut_seconds`, `chunks` (parts sent while recording; the panel says "3 parts sent").
 - **Measure without a voice:** `"<binary>" --chunk-test <audio> [engine] [en|hr|auto]` plays the file through the chunker in real time, prints the cuts, the stop-to-text time, then the whole file the old way (two transcriptions: free engines only). Test file: four `say -v Samantha` paragraphs + 2.5 s silences by ffmpeg concat, pink noise at a=0.002 mixed in (a room, not digital zero).
 - Measured 20.12.2026, Groq large-v3, 62 s, three pauses: 0.52 / 0.61 s with cuts against 1.51 / 1.69 s whole; the text identical word for word. The gain grows with the length of the take and with slower engines.
+
+## v87 (22.12.2026): the settings page
+- http://127.0.0.1:8865/settings (menu-bar panel, "Settings"). Code mac/Sources/SettingsPage.swift, page mac/Resources/settings/index.html; panels.js / panels.css are copied unchanged from MANTRA_MANIFEST modules/ui/panels.
+- Read GET /api/state, change POST /api/set {"key","value"} (keys: GET /api). A new setting = one line in `switches` or one case in `set`, its value and options in `state`, one row in the page.
+- Tests: `--selftest`; `node tests/settings_page_test.cjs <folder>`; with `live` against the running app (changes no setting).
+- Install only when /debug/state says idle and the log is quiet for 12 s: POST /debug/do quit, replace the bundle, open by full path, `oneapp clean`.
+- Run log: 22.12.2026, v87 built (run 50971635678), installed, proven live; waiting for Marko's first F1 dictation in it. For v88: "Style + Correct" is cut by a letter in its box; the favicon line is already in the source.

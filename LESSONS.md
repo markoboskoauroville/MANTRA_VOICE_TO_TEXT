@@ -323,3 +323,10 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - Global per-take state (Hear.lastLang/used/route, Chain.onStatus) is shared with the parts: run the parts on one serial queue, wait for it before the take uses those values, and set the status callback again after the wait.
 - A test file of digital silence is not a room: mix low pink noise in, or the floor tracking is never exercised.
 - A live panel picture holds his dictations: the classifier blocked a commit of it to the public repo; example states only in the repo.
+
+## v87 (22.12.2026): the settings page
+- The page reads one state and writes one key: no control may write in a second way. A text box being typed in is never overwritten by the 2 s poll (`dirty`), and an answer older than the last change is thrown away (`seq`).
+- A local API must compare the Host exactly: "127.0.0.1.example.com" begins with 127.0.0.1. A POST from another site's page carries its Origin: refuse it.
+- A window-less menu app has no Edit menu, so Cmd+C / V / X / A / Z must be passed on in the web view (SettingsWebView).
+- A new NSWindow must be added to .github/ci/no_centre_status.sh, and that file committed too.
+- Never keep "vN backup.app": it has the same bundle id and macOS may open it (v83 ran on 22.12.2026 while v86 was installed).
