@@ -1690,7 +1690,9 @@ if let i = CommandLine.arguments.firstIndex(of: "--settings-shot"), i + 1 < Comm
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
         print("settings page: \(Int(v.bounds.width))×\(Int(v.bounds.height))")
     }
-    exit(0)
+    let missing = SettingsFind.missing(in: w)          // v92
+    print(missing.isEmpty ? "settings search: every place is in the window" : "FAIL: settings search: not in the window: " + missing.joined(separator: ", "))
+    exit(missing.isEmpty ? 0 : 1)
 }
 
 // --chunk-test <audio> [engine] [en|hr|auto]: v86's cut at pauses measured without a voice (the file is played through the

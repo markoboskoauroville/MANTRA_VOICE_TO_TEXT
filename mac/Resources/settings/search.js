@@ -49,8 +49,6 @@ var SettingsSearch = (function () {
     s("voice", "Voice activation", "Start and send with a spoken word.", "Keys and typing", "listen send hands free wake word glas aktivacija", ["settings", k("voice")], ["Typing", "voiceActivation"]),
     s("mic", "Microphone", "The microphone of the whole Mac.", "Sound", "input device audio mikrofon ulaz", ["settings", k("mic")], ["Sound", "systemAudio"]),
     s("speaker", "Speaker", "The speaker of the whole Mac.", "Sound", "output device audio zvucnik izlaz", ["settings", k("speaker")], ["Sound", "systemAudio"]),
-    s("vox_mic", "Input of Vox", "The microphone Vox records from.", "Sound", "microphone device mikrofon ulaz", null, ["", "input"]),
-    s("vox_speaker", "Output of Vox", "The speaker of Vox's own sounds.", "Sound", "speaker device zvucnik izlaz", null, ["", "output"]),
     s("duck", "Quiet speakers while you dictate", "Back to where they were after.", "Sound", "duck mute lower music volume stisaj glazba", ["settings", k("duck")], ["Sound", "duck"]),
     s("sounds", "Start and stop sounds", "What you hear when listening starts and stops.", "Sound", "chime beep zvuk zvukovi", ["settings", k("sounds")], ["", "sounds"]),
     s("start_volume", "Start sound level", "How loud the start sound is.", "Sound", V, ["settings", k("start_volume")], ["Sound", "startLevel"]),

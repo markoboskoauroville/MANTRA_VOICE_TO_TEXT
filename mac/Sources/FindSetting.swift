@@ -21,12 +21,25 @@ enum SettingsFind {
     }()
 
     static func find(_ q: String) -> [Hit] {
-        let found = js?.invokeMethod("find", withArguments: [q])?.toArray() as? [[String: Any]] ?? []
+        hits(js?.invokeMethod("find", withArguments: [q]))
+    }
+    private static func hits(_ v: JSValue?) -> [Hit] {
+        let found = v?.toArray() as? [[String: Any]] ?? []
         return found.map { e in
             func s(_ k: String) -> String { e[k] as? String ?? "" }
             let w = e["win"] as? [String] ?? []
             return Hit(id: s("id"), label: s("label"), help: s("help"), section: s("section"), tab: s("tab"), place: w.count == 2 ? (w[0], w[1]) : nil)
         }
+    }
+    /// v92: the settings whose control is not in the window (a control no longer laid out is a result that leads nowhere)
+    static func missing(in w: SettingsWindow) -> [String] {
+        let all = hits(js?.objectForKeyedSubscript("list"))
+        if all.isEmpty { return ["the list"] }
+        return all.filter { h in
+            guard let p = h.place else { return false }
+            let page = p.tab.isEmpty ? w.window.contentView : w.tabs.tabViewItems.first { $0.label == p.tab }?.view
+            return page.flatMap { SettingsWindow.named(p.id, in: $0) } == nil
+        }.map(\.id)
     }
     static func marks(_ text: String, _ q: String) -> [NSRange] {
         let m = js?.invokeMethod("marks", withArguments: [text, q])?.toArray() as? [[NSNumber]] ?? []
