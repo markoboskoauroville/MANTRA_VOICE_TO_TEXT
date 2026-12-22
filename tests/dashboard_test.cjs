@@ -2,6 +2,8 @@
 // for the app's door.
 //   node tests/dashboard_test.cjs [folder for pictures]          the page alone (nothing of the app is touched)
 //   ... <folder> controls | panels                                 half of it, so both halves can run at the same time
+//   ... <folder> hidden                                            the page out of sight (window closed, tab behind): a playing
+//                                                                  recording stops when a dictation starts, never into his microphone
 //   node tests/dashboard_test.cjs <folder> live                  the running app: reads and lays out only, changes no setting
 const { chromium } = require('/Users/markobosko/Developer/arkod_web/node_modules/playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -68,6 +70,17 @@ const srv = http.createServer((q, r) => {
   await p.goto(url + '#nonsense'); await p.reload(); await p.waitForTimeout(300); t('an unknown tab opens a real one', await p.evaluate(() => document.querySelectorAll('[data-tab]:not([hidden])').length === 1), 0);
   await go('text'); await p.goBack(); await p.waitForTimeout(100); t('Back goes to the tab before', await p.evaluate(() => document.querySelector('[data-tab=text]').hidden), p.url());
   t('every control has a value', await p.evaluate(() => [...document.querySelectorAll('select')].every(e => e.selectedIndex >= 0)), 0);
+  if (part === 'hidden') {
+    const paused = () => p.evaluate(() => au.paused);
+    await p.evaluate(() => { au.loop = true; });              // the stand-in's recording is only 2 s long
+    await go('retranscribe'); await p.waitForSelector('#takes button'); await p.waitForTimeout(200);
+    await p.click('#play'); await p.waitForTimeout(500); t('a recording plays', !(await paused()), 0);
+    S.live.state = 'recording'; await p.waitForTimeout(2600); t('in sight: a dictation starts, the recording stops', await paused(), 0);
+    S.live.state = 'idle'; await p.waitForTimeout(2600); await p.click('#play'); await p.waitForTimeout(300); t('it plays again', !(await paused()), 0);
+    await p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+    S.live.state = 'recording'; await p.waitForTimeout(2600); t('out of sight: a dictation starts, the recording stops', await paused(), 0);
+    await b.close(); srv.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
+  }
   if (!live && part !== 'panels') {
     const did = async (n, want) => { for (let i = 0; i < 50 && last() !== JSON.stringify(want); i++) await p.waitForTimeout(20); await p.waitForTimeout(30); t(n, last() === JSON.stringify(want), sent.at(-1)); };
     const at = async e => go(await e.evaluate(x => x.closest('[data-tab]').dataset.tab));
