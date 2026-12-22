@@ -473,6 +473,7 @@ final class Stripe: NSObject {
             DispatchQueue.main.async {
                 guard ok else { self.say("no microphone: System Settings → Privacy → Microphone", Ink.red); return }
                 self.goPending = true
+                SettingsWeb.shared.hush()                          // v94: never into his microphone
                 Duck.down()
                 appendLog("seq: duck t0")
                 do {      // v61 (Marko: "start immediately with go without any delay"): no silence before Go

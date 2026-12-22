@@ -39,6 +39,7 @@ const srv = http.createServer((q, r) => {
     r.setHeader('Content-Type', 'application/json'); const j = b ? JSON.parse(b) : null;
     if (u === '/api/state') return r.end(JSON.stringify(S));
     if (u === '/api/layout') { const pg = new URL(q.url, 'http://x').searchParams.get('page'); if (j) layout[pg] = j; return r.end(JSON.stringify(layout[pg] || {})); }
+    if (u === '/api/listening') return r.end(JSON.stringify({ on: S.live.state === 'recording' || S.live.state === 'paused' }));
     if (u === '/api/takes') return r.end(JSON.stringify({ takes: [row(T.t1, 'we meat at the <b>studio</b>…', 'typed'), row(T.t2, '(no connection)', 'failed', true)] }));
     if (u === '/api/take') return r.end(JSON.stringify(T[new URL(q.url, 'http://x').searchParams.get('id')]));
     if (u === '/api/take/audio') { r.setHeader('Content-Type', 'audio/wav'); return r.end(wav()); }
@@ -80,6 +81,10 @@ const srv = http.createServer((q, r) => {
     S.live.state = 'idle'; await p.waitForTimeout(2600); await p.click('#play'); await p.waitForTimeout(300); t('it plays again', !(await paused()), 0);
     await p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
     S.live.state = 'recording'; await p.waitForTimeout(2600); t('out of sight: a dictation starts, the recording stops', await paused(), 0);
+    S.live.state = 'idle'; await p.evaluate(() => au.play()); await p.waitForTimeout(1500); t('out of sight: it plays on while nobody dictates', !(await paused()), 0);
+    S.live.state = 'recording'; await p.waitForTimeout(700); t('  and stops within 0.7 s', await paused(), 0);
+    await p.evaluate(() => au.play()); await p.waitForTimeout(400); t('Play during a dictation does not go on', await paused(), 0);
+    S.live.state = 'idle'; await p.evaluate(() => { pending++; return au.play(); }); await p.waitForTimeout(300); S.live.state = 'recording'; await p.waitForTimeout(700); t('a busy page stops it too', await paused(), 0);
     await b.close(); srv.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
   }
   // THE SEARCH (v91): rows and panels of every settings tab at once, the real controls, nothing else changed by it

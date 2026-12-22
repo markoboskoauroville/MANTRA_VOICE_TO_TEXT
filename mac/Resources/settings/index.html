@@ -527,7 +527,15 @@ $("play").onclick = async () => {
 };
 $("seek").oninput = () => { if (auId === takeId) au.currentTime = Number($("seek").value); };
 au.ontimeupdate = () => { if (document.activeElement !== $("seek") || !$("seek").matches(":active")) $("seek").value = au.currentTime; place(); };
-au.onplay = au.onpause = () => { $("play").textContent = au.paused ? "Play" : "Pause"; };
+au.onplay = au.onpause = () => { $("play").textContent = au.paused ? "Play" : "Pause"; clearInterval(guard); if (!au.paused) { guard = setInterval(hush, 250); hush(); } };
+// v94: while a recording plays, the page asks four times a second whether a dictation is open, in sight or not, busy or not
+let guard = 0, asking = false;
+async function hush() {
+  if (asking) return;
+  asking = true;
+  try { if ((await get("/api/listening")).on) au.pause(); } catch (e) {}
+  asking = false;
+}
 showTab();
 load(true);
 // twice as often while something is going on (the clock, the seconds of a fix)

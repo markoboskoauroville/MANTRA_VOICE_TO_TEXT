@@ -232,6 +232,9 @@ enum SettingsPage {
         case ("GET", "/api/state"):
             guard let s = DebugDoor.onMain(3, { state() }) else { return (503, DebugDoor.busy) }
             return (200, s)
+        case ("GET", "/api/listening"):        // v94: asked often while a recording plays, so nothing else is in it (the state takes 50 ms)
+            guard let on = DebugDoor.onMain(1, { stripe.goPending || stripe.recorder.recording }) else { return (503, DebugDoor.busy) }
+            return (200, ["on": on])
         case ("GET", "/api/takes"): return (200, ["takes": Retake.takes()])        // v89: the Retranscribe tab; its actions: /api/do take_*
         case ("GET", "/api/take"):
             guard let t = Retake.take(Retake.query(query, "id")) else { return (404, ["error": "no such dictation, or its audio is gone"]) }
@@ -333,6 +336,9 @@ final class SettingsWeb: NSObject, WKNavigationDelegate {
     private var web: SettingsWebView?
 
     var isOpen: Bool { win?.isVisible ?? false }
+
+    /// v94: a dictation starts: the recording played in this window stops at once (macOS slows the timers of a window out of sight)
+    func hush() { web?.evaluateJavaScript("au.pause()", completionHandler: nil) }
 
     /// tab nil = the one it showed last (the page remembers it)
     func show(tab: String? = nil) {
