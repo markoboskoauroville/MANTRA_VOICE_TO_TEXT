@@ -346,3 +346,8 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - A poll that rests while the page is hidden must not carry a safety rule: give the rule its own small question, asked only while it matters.
 - /api/state takes 50 ms of the main thread: never ask it several times a second.
 - Accessibility reads CSS capitals ("RETRANSCRIBE"): compare names without case.
+
+## v98 (22.12.2026): Chirp 3 faster
+- Compare a take only with a clip of the same length: "the app adds 2 s" was a 23 s take against an 18 s clip.
+- "Not acquired by Runner" can happen three times in a row; the fourth try got one. No code change helps.
+- A release tested from a scratch folder is a new program to Little Snitch: sign it "Mantra Apps" first. If every call then fails with "network", look for an open alert: the watcher can block itself when the pointer rests on the button it pressed (`~/.mantra/littlesnitch_auto.log`, "covered"); moving the pointer aside frees it.

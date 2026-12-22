@@ -1,3 +1,11 @@
+**v98, 22.12.2026: CHIRP 3 IN EUROPE, READY AT KEY DOWN. BUILT (run 51112950913), INSTALLED, running.**
+- Region is a setting: `chirpRegion` eu (default) or us; dashboard, Engines, "Chirp 3 region"; /api/set `chirp_region`. Address in `Chirp.address`.
+- `Chirp.warm()` at key down: token (renewed under 10 min left) and connection, no audio sent. Log: `chirp: ready (eu), token .. ms, line .. ms`.
+- The stage log's "typing" ends at the paste; the 0.6 s wait before his clipboard is put back is logged apart. Older takes in the medians still include it.
+- `--hear google_chirp` (5 runs, v97 against v98, median s): en 5 s 2.71 / 1.24, hr 5 s 2.97 / 1.30, en 18 s 4.93 / 2.10, hr 19 s 5.58 / 2.29; words identical. v97's figures include about 0.5 s for the token, which the running app usually had already.
+- NOT proven: a real dictation of his in v98; the us setting on the installed app; Chirp through the Frankfurt relay (its region is its own).
+- Next (queue CS2): pieces sent while he talks.
+
 **v97, 22.12.2026: ASSEMBLYAI WHILE HE TALKS. PUSHED (run 51069701549), NOT CHECKED, NOT INSTALLED. v94 is installed.**
 - Live.swift: English goes to the live endpoint as it is spoken (NWConnection, HTTP/1.1 chunked); Chunker modes live / pieces (Croatian, 15 to 40 s) / classic. Any failure = the piece from the disk. Off: `defaults write com.mantra.voicetotext sendWhileTalking -bool false`.
 - Hear.run returns the words with language, engine and route (Hear.Heard); no shared place any more. Stages: ms per take in the log, medians in Statistics. AssemblyAI first in every list.
