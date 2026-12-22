@@ -1,3 +1,10 @@
+**v94, 22.12.2026: A PLAYING RECORDING STOPS WHEN A DICTATION STARTS, ALSO OUT OF SIGHT. BUILT (run 51047898935), INSTALLED, running.**
+- Cause: the page's `load()` does nothing while `document.hidden`, so a hidden page never heard of the dictation.
+- Any browser: while a recording plays, the page asks `GET /api/listening` ({"on": bool}, also true while "Go" is spoken) every 250 ms. The app's own window: `SettingsWeb.hush()` pauses the player at the start of `listen()`, before the microphone opens.
+- The old History window has no player in its source: nothing to change there.
+- Tests: dashboard_test `hidden`; `python3 tests/playback_live.py window|browser` on the running app (red on v93, green on v94; a real dictation under 0.7 s, thrown away; its take is deleted).
+- NOT proven: a real F1 / F2 press by hand (the test uses the app's own press hook, the same `pressed()`), a really hidden Chrome tab (emulated).
+
 **v93, 22.12.2026: RETRANSCRIBE STARTS RIGHT; BOTH KEYS NAMED. BUILT (run 51042986831), INSTALLED, running.** "Transcribe again" opens with the OTHER language chosen (en <-> hr; an AUTO take: the last one picked, `retakeLang`, else Croatian), first and biggest, and the engine set for that language. The usual repair = open, press Transcribe again.
 - The transcription engine is the master: `Slot.engine(lang)` (engine_en / engine_hr / engine_auto; an engine's id names its model), only read. An engine picked in Retranscribe is for one run, then the set one is back. One rule for the page and the old window: `Retake.otherLang`; the page gets `again_lang` in /api/take and the engine from /api/state settings.
 - The old History window's pickers and ticks (engine, correction, styling) write NO setting any more; they start from the settings when another take is shown or a setting changes. Its "Styling" tick therefore starts from the stored `styleButtonOn_<lang>`, which no control changes now.
