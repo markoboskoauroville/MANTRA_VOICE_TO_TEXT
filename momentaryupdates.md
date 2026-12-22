@@ -501,3 +501,13 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > We already built mini web pages for my Lua apps long ago. You can see how it is done and based on that you create. And if you can improve it to look like my copper design with glowing hexagons / cells, then do it.
 
 - **Status:** done 20.12.2026: last five dictations in the panel (v85); cut at pauses v86 built, installed, measured 0.5 s instead of 1.5-1.7 s from stop to text on 62 s (TAKEOVER v86); his voice test waits.
+
+## 22.12.2026
+
+> Now my Vox engine is open for dictation. Please make a mini web settings page for it.
+
+- **Status:** v87: http://127.0.0.1:8865/settings, opened by "Settings" in the menu-bar panel (TAKEOVER v87).
+
+> Why was the wrong version run? Never keep two different versions on my computer, so I can only run the latest one.
+
+- **Status:** done: the v83 and v84 backups and every unpacked copy deleted; the star's row pointed at the app's old name and is corrected. After every install: `oneapp clean "Vox to Txt"`. NEVER a "vN backup.app" again.

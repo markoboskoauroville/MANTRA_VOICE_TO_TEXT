@@ -434,7 +434,14 @@ enum FileAPI {
         let method = parts.first ?? "", target = parts.count > 1 ? parts[1] : "/"
         // DNS-rebinding guard: only a request meant for this loopback address is answered
         let host = lines.first { $0.lowercased().hasPrefix("host:") }.map { $0.dropFirst(5).trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
-        let hostOK = host.hasPrefix("127.0.0.1") || host.hasPrefix("localhost")
+        let origin = lines.first { $0.lowercased().hasPrefix("origin:") }.map { $0.dropFirst(7).trimmingCharacters(in: .whitespaces) }
+        let hostOK = SettingsPage.isLoopback(host) && (method == "GET" || SettingsPage.originOK(origin))      // v87: exact; no other site's page may POST
+        if hostOK, method == "GET", let (type, page) = SettingsPage.file(target.components(separatedBy: "?")[0]) {      // v87: the settings page
+            var r = Data("HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(page.count)\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n".utf8)
+            r.append(page)
+            c.send(content: r, completion: .contentProcessed { _ in c.cancel() })
+            return
+        }
         let query = target.components(separatedBy: "?").dropFirst().first ?? ""
         let (code, obj) = hostOK ? route(method, target.components(separatedBy: "?")[0], body, query: query) : (403, ["error": "forbidden host"] as [String: Any])
         let out = (try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])) ?? Data("{}".utf8)
@@ -446,6 +453,7 @@ enum FileAPI {
 
     static func route(_ method: String, _ path: String, _ body: Data, query: String = "") -> (Int, [String: Any]) {
         if path == "/debug" || path.hasPrefix("/debug/") { return DebugDoor.route(method, path, body, query: query) }     // v85: the debugging layer
+        if path == "/health" || path == "/api" || path.hasPrefix("/api/") { return SettingsPage.route(method, path, body, query: query) }     // v87
         if method == "POST", path == "/hear" { return hearNow(body, query: query) }
         if method == "POST", path == "/engines/select" { return select(body) }
         if method == "GET", path == "/status" {
@@ -513,7 +521,7 @@ enum FileAPI {
             FileJobs.present(j)
             return (200, ["id": j.id, "status": "started"])
         }
-        return (404, ["error": "GET /debug (the debugging layer), GET /status, GET /engines, POST /transcribe, GET /job/<id>, POST /hear?lang=en|hr|auto, POST /test, POST /mode, GET /target"])
+        return (404, ["error": "GET /settings (the settings page), GET /api, GET /debug (the debugging layer), GET /status, GET /engines, POST /transcribe, GET /job/<id>, POST /hear?lang=en|hr|auto, POST /test, POST /mode, GET /target"])
     }
 
     /// v23 (Marko, 15.11.2026, for Talk Mode (Mantra): "It needs to use my engine basically, voice to text, the same one I'm

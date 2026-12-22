@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<!-- v87 (Marko, 22.12.2026: "Please make a mini web settings page for it."): the settings of Vox to Txt, served by the app on
+     127.0.0.1:8865/settings (SettingsPage.swift). Look: the COPPER kit (mantra.css). Panels: MANTRA_MANIFEST modules/ui/panels.
+     A control names its setting in data-k; the page reads GET /api/state and writes POST /api/set {key, value}. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vox to Txt settings</title>
+<link rel="stylesheet" href="/settings/mantra.css"><link rel="stylesheet" href="/settings/panels.css">
+<style>
+  body.mp{font-size:13px;line-height:1.4;padding:14px 16px 24px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  header .mp-eyebrow{flex:1;font-size:11px;letter-spacing:.28em}
+  #state{font:600 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+  #state.rec{color:var(--ac2)} #state.off{color:var(--er)}
+  #tg{margin-bottom:12px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  @media(max-width:680px){.cols{grid-template-columns:1fr;gap:0}}
+  .row{display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 0;border-top:1px solid #2f2820}
+  .row:first-child{border-top:0}
+  .row>label,.row>.l{flex:1;min-width:0;color:var(--ink)}
+  .row small,.hint{display:block;color:var(--mu);font-size:11px;margin-top:1px}
+  .row.tall{display:block}.row.tall label{display:block;margin-bottom:5px}
+  .k{flex:0 0 72px!important;color:var(--mu)!important}
+  select,textarea{font:12.5px var(--sans);color:var(--ink);background-color:var(--rs);border:1px solid var(--ln);border-radius:8px;outline:0}
+  select{height:28px;padding:0 20px 0 8px;max-width:100%;min-width:0;appearance:none;-webkit-appearance:none;background-repeat:no-repeat;background-position:right 9px center;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23e9853b'/%3E%3C/svg%3E")}
+  .row select.w{flex:1}
+  .row select.r{max-width:62%}
+  textarea{width:100%;padding:8px 10px;resize:vertical;min-height:52px;display:block}
+  select:hover,textarea:hover{border-color:#7a5a3c} select:focus,textarea:focus,button:focus-visible{border-color:var(--ac);box-shadow:0 0 0 2px #e9853b33;outline:0}
+  button.mp-switch{flex:0 0 auto;padding:0}
+  .seg{display:inline-flex;border:1px solid var(--ln);border-radius:8px;overflow:hidden}
+  .seg button{background:none;border:0;border-left:1px solid var(--ln);color:var(--mu);font:600 11px var(--mono);padding:6px 11px;cursor:pointer}
+  .seg button:first-child{border-left:0}.seg button:hover{color:var(--ink);background:var(--hi)}.seg button.on{background:var(--ac2);color:#1b140d}
+  input[type=range]{flex:1;min-width:60px;accent-color:#e9853b}
+  .pct{font:11px var(--mono);color:var(--mu);width:36px;text-align:right}
+  .b{height:28px;padding:0 12px;border-radius:8px;border:1px solid var(--ln);background:none;color:var(--ink);font:12.5px var(--sans);cursor:pointer}
+  .b:hover{border-color:var(--ac);color:var(--ac2)}
+  .bs{display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}
+  .st{display:flex}.st .mp-stat{flex:1}.st .mp-stat:first-child{border-left:0;padding-left:0}.st b{font-size:28px}.st span{color:var(--mu);font-size:11px}
+  .pr{display:grid;grid-template-columns:1fr auto;gap:3px 10px;padding-top:6px;color:var(--mu)}.pr b{font-weight:500;color:var(--ink)}.pr .no{color:var(--fa)}
+  #msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--rs);border:1px solid var(--er);color:var(--ink);border-radius:8px;padding:8px 14px;z-index:70;max-width:90%}
+  #msg:empty{display:none}
+</style></head>
+<body class="mp">
+<header><span class="mp-eyebrow">Vox to Txt</span><span id="state" role="status">loading</span><span id="menu"></span></header>
+<div id="tg"></div>
+<div class="cols">
+ <div data-panel-col="left">
+  <section data-panel="dictation" data-title="Dictation">
+   <div class="row"><span class="l">Language in the menu</span><span class="seg" data-k="language" data-seg="en:EN,hr:HR,auto:AUTO"></span></div>
+   <div class="row"><label class="k" for="e1">English</label><select id="e1" class="w" data-k="engine_en"></select></div>
+   <div class="row"><label class="k" for="e2">Croatian</label><select id="e2" class="w" data-k="engine_hr"></select></div>
+   <div class="row"><label class="k" for="e3">Auto</label><select id="e3" class="w" data-k="engine_auto"></select></div>
+   <div class="row"><span class="l">Cut at pauses<small>Each part is saved and sent while you talk.</small></span><button class="mp-switch" data-k="cut" aria-label="Cut at pauses"></button></div>
+   <div class="row"><span class="l">Pause, seconds</span><span class="seg" data-k="cut_seconds" data-num="1" data-seg="1:1,2:2,3:3,4:4,5:5"></span></div>
+  </section>
+  <section data-panel="text" data-title="Text">
+   <div class="hint">What happens to your words before they are typed.</div>
+   <div class="row"><label class="k" for="t1">English</label><select id="t1" class="w" data-k="text_en"></select><select class="w" data-k="model_en" aria-label="Model for English"></select></div>
+   <div class="row"><label class="k" for="t2">Croatian</label><select id="t2" class="w" data-k="text_hr"></select><select class="w" data-k="model_hr" aria-label="Model for Croatian"></select></div>
+   <div class="row"><label class="k" for="t3">Auto</label><select id="t3" class="w" data-k="text_auto"></select><select class="w" data-k="model_auto" aria-label="Model for Auto"></select></div>
+   <div class="row"><label for="sb">STYLE button</label><select id="sb" class="r" data-k="style_button"></select></div>
+   <div class="row"><span class="l">Shared corrections<small>Known mishearings fixed without a model.</small></span><button class="mp-switch" data-k="corrections" aria-label="Shared corrections"></button></div>
+   <div class="row tall"><label for="nm">Names to spell right</label><textarea id="nm" rows="2" data-k="names"></textarea></div>
+   <div class="row tall"><label for="ad">Your additions to the instructions</label><textarea id="ad" rows="3" data-k="additions"></textarea></div>
+  </section>
+  <section data-panel="stats" data-title="Statistics">
+   <div class="st"><div class="mp-stat"><b id="s1">0</b><span>today</span></div><div class="mp-stat"><b id="s2">0</b><span>words today</span></div><div class="mp-stat"><b id="s3">0</b><span>7 days</span></div></div>
+   <div class="bs"><button class="b" data-open="history">History</button><button class="b" data-open="dictionary">Dictionary</button></div>
+  </section>
+ </div>
+ <div data-panel-col="right">
+  <section data-panel="keys" data-title="Keys and typing">
+   <div class="row"><label for="k1">English key</label><select id="k1" data-k="key_en"></select></div>
+   <div class="row"><label for="k2">Croatian key</label><select id="k2" data-k="key_hr"></select></div>
+   <div class="row"><span class="l">Paste when typing is refused</span><button class="mp-switch" data-k="paste" aria-label="Paste when typing is refused"></button></div>
+   <div class="row"><span class="l">Click into the box when needed</span><button class="mp-switch" data-k="click" aria-label="Click into the box when needed"></button></div>
+   <div class="row"><span class="l">Hide the blob after a dictation</span><button class="mp-switch" data-k="autohide" aria-label="Hide the blob after a dictation"></button></div>
+   <div class="row"><span class="l">Typing suggestions<small>Option+Space takes the first.</small></span><button class="mp-switch" data-k="suggestions" aria-label="Typing suggestions"></button></div>
+   <div class="row"><label for="sm">Suggestion model</label><select id="sm" class="r" data-k="suggest_model"></select></div>
+   <div class="row"><span class="l">Voice activation<small id="vn"></small></span><button class="mp-switch" data-k="voice" aria-label="Voice activation"></button></div>
+  </section>
+  <section data-panel="sound" data-title="Sound">
+   <div class="hint">Microphone and speaker of the whole Mac.</div>
+   <div class="row"><label class="k" for="mi">Microphone</label><select id="mi" class="w" data-k="mic"></select></div>
+   <div class="row"><label class="k" for="sp">Speaker</label><select id="sp" class="w" data-k="speaker"></select></div>
+   <div class="row"><span class="l">Quiet speakers while you dictate</span><button class="mp-switch" data-k="duck" aria-label="Quiet speakers while you dictate"></button></div>
+   <div class="row"><span class="l">Start and stop sounds</span><button class="mp-switch" data-k="sounds" aria-label="Start and stop sounds"></button></div>
+   <div class="row"><label class="k" for="v1">Start</label><input id="v1" type="range" min="0" max="100" data-k="start_volume"><span class="pct"></span><button class="b" data-play="start">Play</button></div>
+   <div class="row"><label class="k" for="v2">Stop</label><input id="v2" type="range" min="0" max="100" data-k="stop_volume"><span class="pct"></span><button class="b" data-play="stop">Play</button></div>
+  </section>
+  <section data-panel="route" data-title="Route and keys">
+   <div class="row"><span class="l">Frankfurt relay<small id="rt"></small></span><button class="mp-switch" data-k="frankfurt" aria-label="Frankfurt relay"></button></div>
+   <div class="pr" id="pr"></div>
+  </section>
+  <section data-panel="app" data-title="App">
+   <div class="hint" id="ver"></div>
+   <div class="bs"><button class="b" data-open="update">Check for update</button><button class="b" data-open="window">All settings</button></div>
+   <div class="hint" style="margin-top:8px">All settings: import keys, benchmark, test mode.</div>
+  </section>
+ </div>
+</div>
+<div id="msg" role="alert"></div>
+<script src="/settings/panels.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), all = s => [...document.querySelectorAll(s)];
+let stamp = null, pending = 0, seq = 0, msgT;
+const P = Panels.init({page: "vox-settings", layoutUrl: "/api/layout", toggles: $("tg"), menu: $("menu")});
+
+for (const s of all("[data-seg]")) for (const x of s.dataset.seg.split(",")) {
+  const [v, t] = x.split(":"), b = document.createElement("button");
+  b.type = "button"; b.dataset.v = v; b.textContent = t;
+  b.onclick = () => set(s.dataset.k, s.dataset.num ? Number(v) : v);
+  s.append(b);
+}
+for (const e of all("button.mp-switch")) { e.type = "button"; e.setAttribute("role", "switch"); e.onclick = () => set(e.dataset.k, !e.classList.contains("on")); }
+for (const e of all("select")) e.onchange = () => set(e.dataset.k, e.value);
+for (const e of all("input[type=range]")) { e.oninput = () => pct(e); e.onchange = () => set(e.dataset.k, Number(e.value)); }
+for (const e of all("textarea")) {
+  e.oninput = () => { e.dirty = true; clearTimeout(e.t); e.t = setTimeout(() => save(e), 900); };
+  e.onblur = () => save(e);
+}
+for (const e of all("[data-open]")) e.onclick = () => post("open", {what: e.dataset.open});
+for (const e of all("[data-play]")) e.onclick = () => post("play", {which: e.dataset.play});
+addEventListener("pagehide", () => all("textarea").forEach(save));
+
+function pct(e) { e.nextElementSibling.textContent = e.value + " %"; }
+function save(e) { clearTimeout(e.t); if (e.dirty) { e.dirty = false; set(e.dataset.k, e.value).then(ok => { if (!ok) e.dirty = true; }); } }
+function say(t) { $("msg").textContent = t; clearTimeout(msgT); msgT = setTimeout(() => $("msg").textContent = "", 5000); }
+function set(key, value) { return post("set", {key, value}); }
+async function post(action, body) {
+  pending++; seq++;
+  let ok = false;
+  try {
+    const r = await fetch("/api/" + action, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), keepalive: true});
+    const j = await r.json();
+    ok = !!j.ok;
+    if (!ok) say(j.error || "That did not work");
+  } catch (e) { say("Vox to Txt does not answer"); }
+  pending--;
+  await load(true);
+  return ok;
+}
+async function load(force) {
+  if (!force && (pending || P.busy() || document.hidden)) return;
+  const mine = seq;
+  try {
+    const s = await (await fetch("/api/state", {cache: "no-store"})).json();
+    if (!s.settings) throw 0;
+    if (mine !== seq || pending) return;          // something was changed meanwhile: that answer is older
+    if (stamp && s.stamp !== stamp && !all("textarea").some(e => e.dirty)) return location.reload();
+    stamp = s.stamp; draw(s);
+  } catch (e) { $("state").textContent = "not running"; $("state").className = "off"; }
+}
+function draw(s) {
+  $("state").textContent = s.state; $("state").className = s.state === "ready" ? "" : "rec";
+  for (const e of all("[data-k]")) {
+    const v = s.settings[e.dataset.k], here = document.activeElement === e;
+    if (e.matches(".mp-switch")) { e.classList.toggle("on", !!v); e.setAttribute("aria-checked", String(!!v)); }
+    else if (e.matches(".seg")) for (const b of e.children) { const on = b.dataset.v === String(e.dataset.num ? Math.round(v) : v); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    else if (e.matches("select")) {
+      const o = JSON.stringify(s.options[e.dataset.k] || []);
+      if (e.opts !== o) {
+        e.opts = o; e.replaceChildren(...JSON.parse(o).map(x => { const n = new Option(x.t, x.v); n.disabled = !x.ok; return n; }));
+      }
+      if (e.value !== v) e.value = v;
+    }
+    else if (e.matches("textarea")) { if (!e.dirty && !here && e.value !== v) e.value = v; }
+    else if (!here || !e.matches(":active")) { e.value = v; pct(e); }
+  }
+  const t = s.stats || {};
+  $("s1").textContent = t.today ?? "–"; $("s2").textContent = t.words ?? "–"; $("s3").textContent = t.week ?? "–";
+  $("rt").textContent = "Now: " + s.route;
+  $("vn").textContent = s.voice_blocked ? "macOS has not allowed the microphone or speech recognition." : s.voice_label.replace(/^[^(]*\(|\)$/g, "");
+  $("ver").textContent = "Version " + s.version;
+  $("pr").replaceChildren(...s.providers.flatMap(p => {
+    const a = document.createElement("span"), b = document.createElement(p.keys ? "b" : "span");
+    a.textContent = p.name; b.className = p.keys ? "" : "no";
+    b.textContent = p.keys ? p.keys + (p.keys === 1 ? " key" : " keys") + (p.resting ? ", " + p.resting + " resting" : "") : "not set";
+    return [a, b];
+  }));
+}
+load(true); setInterval(load, 2000);
+document.addEventListener("visibilitychange", () => load());
+</script>
+</body></html>

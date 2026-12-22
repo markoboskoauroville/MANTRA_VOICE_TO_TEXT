@@ -1,0 +1,38 @@
+/* Mantra panels (rule modules/mini-web-pages.md). COPPER tokens with fallbacks, so it works with or without kit/mantra.css.
+   Flat, sans, no glass, no shadows; on = #33D17A, off = white. */
+.pn{background:var(--sf,#1e1a16);border:1px solid var(--ln,#3b3229);border-radius:var(--r-in,10px);margin:0 0 12px;min-width:0}
+.pn-hd{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 10px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;border-bottom:1px solid var(--ln,#3b3229)}
+.pn-hd:active{cursor:grabbing}
+.pn-grip{color:var(--fa,#7d7266);font-size:11px;letter-spacing:-2px;width:10px}
+.pn-t{flex:1;min-width:0;font:600 11px/1.2 var(--mono,ui-monospace,"SF Mono",Menlo,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--mu,#a5998a);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pn-n{font:11px var(--mono,ui-monospace,Menlo,monospace);color:var(--fa,#7d7266)}
+.pn-n:empty{display:none}
+.pn-b{background:none;border:1px solid transparent;color:var(--mu,#a5998a);width:24px;height:22px;border-radius:var(--r-chip,6px);cursor:pointer;font:14px/1 var(--sans,-apple-system,Helvetica,Arial,sans-serif);padding:0;flex:none}
+.pn-b:hover{color:var(--ink,#f3ecdf);border-color:var(--ac,#e9853b)}
+.pn-fold{transition:transform .15s var(--ease,ease);transform:rotate(90deg);font-size:16px}
+.pn-bd{padding:12px 14px}
+.pn-folded>.pn-bd{display:none}
+.pn-folded>.pn-hd{border-bottom:0}
+.pn-folded>.pn-hd .pn-fold{transform:rotate(0)}
+.pn-hidden{display:none!important}
+.pn-dragging{opacity:.35}
+html.pn-moving,html.pn-moving *{cursor:grabbing!important;user-select:none!important}
+.pn-mark{height:3px;margin:-7px 0 4px;background:var(--ac,#e9853b);border-radius:2px}
+/* ⤢: one panel fills the page, the others step aside (Esc or ⤢ again = back) */
+html.pn-has-max .pn:not(.pn-max-on){display:none}
+.pn-max-on{position:fixed;inset:10px;z-index:50;margin:0;display:flex;flex-direction:column}
+.pn-max-on>.pn-bd{flex:1;overflow:auto}
+.pn-max-on .pn-max{color:var(--ac,#e9853b)}
+/* show / hide boxes, top left */
+.pn-toggles{display:flex;flex-wrap:wrap;gap:4px}
+.pn-tg{background:none;border:1px solid var(--ln,#3b3229);color:var(--fa,#7d7266);border-radius:var(--r-chip,6px);padding:2px 8px;font:10px/1.6 var(--mono,ui-monospace,Menlo,monospace);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.pn-tg.on{color:var(--ink,#f3ecdf);border-color:var(--on,#33D17A)}
+.pn-tg:hover{border-color:var(--ac,#e9853b)}
+/* the small menu */
+.pn-menu{position:relative;display:inline-block}
+.pn-menu-l{display:none;position:absolute;right:0;top:100%;margin-top:4px;background:var(--rs,#28221c);border:1px solid var(--ln,#3b3229);border-radius:var(--r-in,10px);padding:4px;z-index:60;min-width:160px}
+.pn-menu.open .pn-menu-l{display:block}
+.pn-menu-l button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink,#f3ecdf);padding:7px 10px;border-radius:var(--r-chip,6px);font:13px var(--sans,-apple-system,Helvetica,Arial,sans-serif);cursor:pointer}
+.pn-menu-l button:hover{background:var(--hi,#332b23)}
+/* columns: any layout the page wants; an empty column still takes a drop */
+[data-panel-col]{min-height:40px;min-width:0}

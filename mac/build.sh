@@ -45,6 +45,7 @@ swift Tools/make_icon.swift build/AppIcon.iconset "$V"
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/go.m4a "$APP/Contents/Resources/go.m4a"           # v58: the spoken Go (Beatrice), rendered once
 cp -R Resources/dict "$APP/Contents/Resources/dict"      # v50: TTT's dictionaries (hr, en, their word pairs and triples)
+cp -R Resources/settings "$APP/Contents/Resources/settings"    # v87: the settings page (index.html + MANTRA_MANIFEST modules/ui/panels, unchanged)
 cp -R Resources/panel "$APP/Contents/Resources/panel"    # v85: the quick panel page (panel.html + the COPPER kit mantra.css)
 codesign --force --deep -s "$SIGN" "$APP"
 codesign --verify --deep "$APP"
