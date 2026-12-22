@@ -157,11 +157,6 @@ enum TextMode: String, CaseIterable {
         get { TextMode(rawValue: UserDefaults.standard.string(forKey: Slot.key("textMode")) ?? "") ?? .styleCorrect }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: Slot.key("textMode")) }
     }
-    /// ——— → COR → STY → S+C → ——— (the pill's button)
-    static func cycle() {
-        let all = TextMode.allCases
-        current = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
-    }
 }
 
 enum Prefs {

@@ -1,5 +1,10 @@
 # Lessons
 
+## v100 (22.12.2026): removing a window that 20 files know
+- `swiftc -frontend -parse` finds only broken syntax. A call to something deleted (`strip.hide()`, `stripe.refresh()`) passes it: list the deleted members from the old file and search the new sources for each one.
+- A pin that searches for a bare word catches innocent names ("autohide" is in `autohidesScrollers`): pin the quoted key.
+- A removal over 20 files is two steps: edit, then build and install.
+
 ## v88 (22.12.2026): the dashboard
 - `appinstall` looks for the running app with pgrep and the name as a pattern: "(Mantra)" is a group there, so a running "Vox to Txt (Mantra)" is not seen, the files are replaced under it and the OLD version goes on answering. After an install read `/health` for the version; if it is old: POST /debug/do quit, then open.
 - A class with `display:flex` beats the `hidden` attribute: `[hidden]{display:none!important}` once per page.

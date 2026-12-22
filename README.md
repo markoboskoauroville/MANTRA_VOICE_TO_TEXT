@@ -4,6 +4,8 @@ Until v38 "Voice to Text (Mantra)" (renamed 17.11.2026, v39, at Marko's word: "V
 
 Until v1 "Mantra Voice to Text" (renamed 1.11.2026 at Marko's word, v2). Website https://voicetotext.markobosko.org, files on the public release markoboskoauroville/mantra-voice-to-text-downloads.
 
+**v100 (22.12.2026):** the floating bar is gone, code and window. Vox is the item in the menu bar: nothing shows when the pointer is on it, a click (left or right) opens the settings page http://127.0.0.1:8865/settings in the browser. Pause, Copy it, language, engine, correction, Quit and Check for update are on that page. Older notes below that name the pill, the blob or the hover card describe earlier versions.
+
 **v69 (22.11.2026):** the Frankfurt relay is only observed: one notice when it goes down and one when it is back, a growing pause while it is down, no Tailscale repair.
 
 **v66 (22.11.2026):** the STYLE button always styles the text box you are in: Claude Opus first, Groq second; the pill says who styled it, and the button becomes UNDO for 30 seconds.

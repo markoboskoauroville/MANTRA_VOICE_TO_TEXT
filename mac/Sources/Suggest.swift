@@ -383,7 +383,7 @@ final class TypingSuggest {
 
     private func clear() {
         generation += 1
-        if !shown.isEmpty { shown = []; strip.hide(); stripe?.showSuggestions([]) }
+        if !shown.isEmpty { shown = []; stripe?.showSuggestions([]) }
     }
 
     private var quiet: Bool {
@@ -397,7 +397,7 @@ final class TypingSuggest {
     /// main thread, after the key has gone on to its app
     private func handle(_ type: CGEventType, _ event: CGEvent) {
         if type != .keyDown {
-            // a click ON a suggestion (the strip, or the menu bar item) must find it still there; any other click moves the caret
+            // a click on the menu bar item, where the suggestions show, leaves them; any other click moves the caret
             if !shown.isEmpty, ownClick(event.location) { return }
             reset(place: true); return
         }

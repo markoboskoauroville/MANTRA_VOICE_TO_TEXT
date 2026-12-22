@@ -153,7 +153,6 @@ enum SettingsPage {
             }
         }
         appendLog("settings page: \(key) \(log)")
-        stripe.refresh()
         if stripe.recorder.recording { stripe.showListening() } else if !stripe.busy { stripe.ready() }
         stripe.settings?.paintChoices()
         return nil

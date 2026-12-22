@@ -480,7 +480,7 @@ enum FileAPI {
                 guard let tm = TextMode(rawValue: m) else { return (400, ["error": "text is none, correct, style or style_correct"]) }
                 TextMode.current = tm
             }
-            DispatchQueue.main.async { stripe.refresh(); stripe.ready(); stripe.settings?.paintChoices() }
+            DispatchQueue.main.async { stripe.ready(); stripe.settings?.paintChoices() }
             return (200, ["language": HearEngine.current.lang, "text_mode": TextMode.current.rawValue])
         }
         if method == "POST", path == "/test" {          // v24: TEST mode {"on": bool, "reference"?: "sentence"}

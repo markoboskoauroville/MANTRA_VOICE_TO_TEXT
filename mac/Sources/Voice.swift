@@ -66,9 +66,6 @@ final class VoiceCommands: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
     /// which word may act now (the stripe says: "listen" while idle, "send" while a take records), nil: none
     var wanted: () -> String? = { nil }
     var heard: (String) -> Void = { _ in }
-    /// v22: the same microphone in eleven bands for the blob's yellow meter (a second output of this session, float at
-    /// 24 kHz so the top band up to 11 kHz is there; the recognizer keeps its 16 kHz)
-    let bands = MicBands()
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private var session: AVCaptureSession?
@@ -100,12 +97,6 @@ final class VoiceCommands: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
         out.setSampleBufferDelegate(self, queue: queue)
         guard s.canAddInput(input), s.canAddOutput(out) else { return }
         s.addInput(input); s.addOutput(out)
-        let meter = AVCaptureAudioDataOutput()
-        meter.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 24000, AVNumberOfChannelsKey: 1,
-                               AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: true]
-        meter.setSampleBufferDelegate(bands, queue: bands.queue)
-        bands.reset()
-        if s.canAddOutput(meter) { s.addOutput(meter) }
         session = s
         queue.async { s.startRunning() }
         // a fresh task every 50 s while it is awake: the text does not pile up and the time limit is never met

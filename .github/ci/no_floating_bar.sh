@@ -10,7 +10,7 @@ no() { if grep -nE "$1" $2; then echo "FAIL: $3"; bad=1; fi; }
 for f in Pill Magnet BlobHome HoverCard RecordBar; do [ -e "$f.swift" ] && { echo "FAIL: $f.swift is back"; bad=1; }; done
 no '\b(PillFace|PillView|BlobPanel|BlobButton|GripView|WaveView|DisplayPanel|GhostView|Magnet|SuggestStrip|HoverCard|LongPress|PILL_W|PILL_H|PANEL_W|LINE_H)\b' '*.swift' 'the floating bar or the hover card is referenced'
 no '\b(blobOpen|blobShown|bringBlob|showBlob|autoHide|lineBelow|minimizedFrame|hideSoon|followTyping|stripePlace)\b' '*.swift' 'a switch or a place of the floating bar is back'
-no 'pill-shot|hovercard-shot|"blob"|autohide' 'main.swift QuickPanel.swift SettingsPage.swift MenuBar.swift MenuDisplay.swift Settings.swift' 'an option or an action of the floating bar is back'
+no 'pill-shot|hovercard-shot|"blob"|"autohide"' 'main.swift QuickPanel.swift SettingsPage.swift MenuBar.swift MenuDisplay.swift Settings.swift' 'an option or an action of the floating bar is back'
 no 'toolTip' 'MenuBar.swift MenuDisplay.swift StatusLine.swift' 'a tooltip on the menu-bar item'
 no 'NSMenu\(|\.menu = [^n]' 'MenuBar.swift MenuDisplay.swift' 'a menu on the menu-bar item'
 no 'statusLine\.toolTip' '*.swift' 'a tooltip on the status line in the menu bar'

@@ -1,5 +1,5 @@
-// Voice to Text (Mantra), until v27 "Marko Transcribe": one floating pill that hears him, corrects what he said and types it into the app he is
-// in. Since 30.10.2026 it does one thing one way: Whisper Turbo on this Mac writes the take down (English or Croatian),
+// Voice to Text (Mantra), until v27 "Marko Transcribe": a menu-bar item that hears him, corrects what he said and types it into the app he is
+// in (the floating pill went in v100). Since 30.10.2026 it does one thing one way: Whisper Turbo on this Mac writes the take down (English or Croatian),
 // a Claude model at Anthropic corrects it (or nothing does), and it is typed where the cursor is.
 //
 // Press the hotkey (F1 unless changed in ⚙), talk, press it again. Escape while listening throws the take away.
@@ -324,7 +324,7 @@ final class Stripe: NSObject {
         guard recorder.recording else { return }
         let db = recorder.peakDB
         if let db { loudest = max(loudest, db) }
-        statusLine.meterDB = recorder.levelDB ?? BandField.meterFloor          // v28: the display's hairline meter
+        statusLine.meterDB = recorder.levelDB ?? StatusLine.meterFloor          // v28: the display's hairline meter
         let s = Int(recorder.elapsed)
         let word = VoiceWords.enabled ? " · SAY \"\(VoiceWords.end.uppercased())\"" : ""                 // v22
         say(String(format: "%@ %d:%02d · ", recorder.paused ? "PAUSED" : "●", s / 60, s % 60) + engines + word, recorder.paused ? Ink.dim : Ink.red)
@@ -336,7 +336,7 @@ final class Stripe: NSObject {
         statusLine.meterDB = nil
     }
 
-    @objc func togglePause() { recorder.paused ? recorder.resume() : recorder.pause(); showListening() }      // v100: the door's "pause"
+    @objc func togglePause() { recorder.paused ? recorder.resume() : recorder.pause(); showListening() }      // v100: Pause on the Dictate tab
 
     // v39: the ENGINE dropdown: the engines of the language now chosen, best first. The pick is HearEngine.setEngine, the
     // same choice Settings' radio buttons make (engine_<lang>; AUTO has its own slot since v42), never a second copy.
@@ -498,7 +498,7 @@ final class Stripe: NSObject {
             if pieces?.text != nil { Stats.afterTake(hear.id, hear.lang, text: words, secs: tHear) }      // the time he waited, not a piece's
             // v13 (TTT: "AI correction off for Croatian dictation"): Croatian goes in as the engine heard it, unless ⚙ asks for the
             // correction there too; the STYLE button is not touched by this
-            // v42: the correction is the choice of the language chosen on the pill (its own slot; the HR slot is off by default)
+            // v42: the correction is the choice of the language chosen (its own slot; the HR slot is off by default)
             let style: StyleEngine = textMode == .plain ? .off : styleChosen
             let usedTitle = said.used ?? hear.title
             if style != .off { DispatchQueue.main.async { self.say("auto correct (\(style.title))…", Ink.amber) } }

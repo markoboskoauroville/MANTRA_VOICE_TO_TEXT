@@ -245,7 +245,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         styleButton.selectItem(at: StyleButtonEngine.choices.firstIndex(of: StyleButtonEngine.current) ?? 0)
         styleButton.target = self; styleButton.action = #selector(styleButtonChanged)
         styleButton.setAccessibilityIdentifier("styleButtonEngine")
-        let styleNote = label("The Claude (Anthropic) behind "Fix grammar and style" on the settings page: the whole text of the box in front is corrected in place. Independent of auto correct after a take.")
+        let styleNote = label("The Claude (Anthropic) behind \"Fix grammar and style\" on the settings page: the whole text of the box in front is corrected in place. Independent of auto correct after a take.")
         styleNote.lineBreakMode = .byWordWrapping
         styleNote.maximumNumberOfLines = 3
         styleNote.preferredMaxLayoutWidth = 500
@@ -348,7 +348,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
                                  label("The STYLE button's Claude", bold: true), styleButtonRow, styleNote,
                                  label("Your additions to auto correct and to STYLE", bold: true), note,
                                  namesRow, scroll]
-        let typingNote = para("The text box you clicked into last, in any app: the words of a take are typed there, and STYLE restyles it (its selection, or all of it). Accessibility first; if the box ignores that, its app comes to the front and the text is pasted (your clipboard is put back); "Copy it" on the settings page only when nothing else works.")
+        let typingNote = para("The text box you clicked into last, in any app: the words of a take are typed there, and STYLE restyles it (its selection, or all of it). Accessibility first; if the box ignores that, its app comes to the front and the text is pasted (your clipboard is put back); \"Copy it\" on the settings page only when nothing else works.")
         let typingTab: [NSView] = [label("The keys that start and stop listening", bold: true),
                                    row([label("English"), hotkey, label("Croatian"), hotkeyHR]),
                                    label("Where the words go", bold: true), typingNote,

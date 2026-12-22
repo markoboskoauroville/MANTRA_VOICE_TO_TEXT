@@ -1,3 +1,9 @@
+**v100, 22.12.2026: THE FLOATING BAR REMOVED; NOTHING ON HOVER; A CLICK OPENS THE SETTINGS PAGE.** Build state: see the end of this block.
+- Gone: Pill, Magnet, BlobHome, HoverCard, RecordBar, SuggestStrip, the blob switches (`blobOpen`, `autoHide`, `lineBelow`), the second microphone output of voice activation that fed only the bar's yellow meter. Kept, moved: MicBands.swift (ellipse, cut at pauses), StatusLine.swift (the words in the menu bar).
+- Where its controls are now: language, engine, text mode, Copy it = settings page; Pause / Continue = Dictate tab, under the record button, only while a take records (`/api/do pause`); STYLE = "Fix grammar and style". Lost, accepted by S: click-to-copy on VOX, a click on a suggestion (Option+Space takes the first).
+- Pin: .github/ci/no_floating_bar.sh fails the build if any of it comes back.
+- Build state: pushed, build not seen yet.
+
 **v99, 22.12.2026: CHIRP 3 WHILE HE TALKS. PUSHED, NOT BUILT (run 51130519029: no Mac runner, twice), NEVER COMPILED. v98 is installed.**
 - Chunker mode `sentences` (Chirp, en and hr): a cut at each pause of 0.4 s once a piece is 3 s long, pieces sent side by side. Switch "Chirp 3 while you talk" (`chirpWhileTalking`, /api/set `chirp_talking`), on. AUTO as before.
 - `Chirp.race`: a request without an answer after 2 s + 0.15 s per second of voice is asked again on another connection.

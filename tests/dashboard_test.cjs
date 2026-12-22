@@ -123,7 +123,11 @@ const srv = http.createServer((q, r) => {
     await act('fix grammar', '#fixG', 'fix_grammar'); await act('fix style', '#fixS', 'fix_style'); await act('undo the fix', '#undo', 'fix_undo'); await act('copy what did not land', '#copy', 'copy_unlanded');
     t('says which app the fix works on', (await p.textContent('#fixNote')).includes('TextEdit'), 0);
     S.live.fix.undo = false; await p.waitForTimeout(2200); t('no undo when there is nothing to undo', await p.isHidden('#undo'), 0);
+    t('no Pause while nothing records', await p.isHidden('#pause'), 0);
     S.live.state = 'recording'; S.live.elapsed = 67; S.live.chunks = 2; await p.waitForTimeout(2200);
+    t('Pause while recording', (await p.textContent('#pause').catch(() => '')) === 'Pause' && await p.isVisible('#pause'), 0); await act('pause', '#pause', 'pause');
+    S.live.state = 'paused'; await p.waitForTimeout(2200); t('paused: the button says Continue', (await p.textContent('#pause').catch(() => '')) === 'Continue', 0);
+    S.live.state = 'recording'; await p.waitForTimeout(2200);
     t('recording: stop, time, parts', /Stop recording\s*1:07/.test(await p.textContent('#big')) && (await p.textContent('#subR')).includes('2 parts'), await p.textContent('#big'));
     t('no fix during a recording', await p.isDisabled('#fixG'), 0); await p.screenshot({ path: out + '/tab_dictate_recording.png' });
     S.live.state = 'writing'; await p.waitForTimeout(1200); t('writing: the button waits', await p.isDisabled('#big'), 0);

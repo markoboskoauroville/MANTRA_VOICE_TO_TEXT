@@ -88,6 +88,7 @@
  <div data-panel-col="left">
   <section data-panel="record" data-title="Record">
    <button class="mp-btn big" id="big" data-do="record">Start recording</button>
+   <div class="bs" id="pauseRow" hidden><button class="b" id="pause" data-do="pause">Pause</button></div>
    <div class="sub"><span id="subL"></span><span id="subR"></span></div>
    <div class="note bad" id="unlanded" hidden>The last dictation did not land. <button class="b" id="copy" data-do="copy_unlanded">Copy it</button></div>
    <div class="row"><span class="l">Language</span><span class="seg" data-k="language" data-seg="en:EN,hr:HR,auto:AUTO"></span></div>
@@ -404,6 +405,7 @@ function drawLive(l) {
   big.classList.toggle("rec", rec); big.disabled = l.state === "writing" || l.state === "fixing";
   if (rec) { const p = document.createElement("span"), t = document.createElement("span"); p.className = "mp-pulse"; t.className = "t"; t.textContent = clock(l.elapsed); big.replaceChildren(p, "Stop recording ", t); }
   else big.textContent = l.state === "writing" ? "Writing it down…" : "Start recording";
+  $("pauseRow").hidden = !rec; $("pause").textContent = l.state === "paused" ? "Continue" : "Pause";
   $("subL").textContent = (l.engine ? l.engine.name : "") + " · " + (l.lang || "").toUpperCase();
   $("subR").textContent = rec && l.chunks ? l.chunks + (l.chunks === 1 ? " part sent" : " parts sent") : l.hotkeys || "";
   $("unlanded").hidden = !l.unlanded;

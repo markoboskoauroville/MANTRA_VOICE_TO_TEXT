@@ -243,6 +243,4 @@ struct HearEngine: Equatable {
 
     static func setEngine(_ id: String) { var h = current; h.id = id; current = h }
     static func setLang(_ lang: String) { UserDefaults.standard.set(lang, forKey: "hearLang") }
-    /// EN, then HR, then AUTO, then EN again (the 🌐 button)
-    static func cycleLang() { setLang(["en": "hr", "hr": "auto"][current.lang] ?? "en") }
 }

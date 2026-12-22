@@ -295,7 +295,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         case "dictionary": p.close(); menuBar.dictionary()
         case "history": p.close(); menuBar.history()
         case "settings": p.close(); menuBar.settings()
-        case "pause":                              // v100: the floating bar's pause button, kept at the door
+        case "pause":                              // v100: the floating bar's pause button, now on the Dictate tab
             guard stripe.recorder.recording else { return "no dictation is running" }
             stripe.togglePause()
         case "update": p.close(); Updater.checkAtStart(delay: 0, manual: true)
