@@ -1,3 +1,9 @@
+**v97, 22.12.2026: ASSEMBLYAI WHILE HE TALKS. PUSHED (run 51069701549), NOT CHECKED, NOT INSTALLED. v94 is installed.**
+- Live.swift: English goes to the live endpoint as it is spoken (NWConnection, HTTP/1.1 chunked); Chunker modes live / pieces (Croatian, 15 to 40 s) / classic. Any failure = the piece from the disk. Off: `defaults write com.mantra.voicetotext sendWhileTalking -bool false`.
+- Hear.run returns the words with language, engine and route (Hear.Heard); no shared place any more. Stages: ms per take in the log, medians in Statistics. AssemblyAI first in every list.
+- v95 (URLSession body stream): no live answer in time. v96: live 0.12 to 0.30 s after the end, but the whole-recording fallback once took 53 s (504 after 30 s); v97 bounds it. Neither was installed.
+- Next: `zsh tests/live_check.sh 97`, then install when idle.
+
 **v94, 22.12.2026: A PLAYING RECORDING STOPS WHEN A DICTATION STARTS, ALSO OUT OF SIGHT. BUILT (run 51047898935), INSTALLED, running.**
 - Cause: the page's `load()` does nothing while `document.hidden`, so a hidden page never heard of the dictation.
 - Any browser: while a recording plays, the page asks `GET /api/listening` ({"on": bool}, also true while "Go" is spoken) every 250 ms. The app's own window: `SettingsWeb.hush()` pauses the player at the start of `listen()`, before the microphone opens.
