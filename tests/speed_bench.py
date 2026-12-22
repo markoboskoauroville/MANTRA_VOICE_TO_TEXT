@@ -9,6 +9,7 @@
   speed_bench.py wispr            Wispr Flow's OWN stored latency per take length (other clips; numbers only, no text read) and
                                   the same-clip cells marked "not run" until Marko frees the Mac
   speed_bench.py table            medians as a markdown table
+  speed_bench.py assembly ...     every model and way of AssemblyAI (tests/assembly_bench.py: clips, keys, run, limits, table, check)
   speed_bench.py check            exit 0 only when every cell has 3 runs or a stated reason
 Data: ~/Library/Caches/vox-speed-bench (clips, results.json). Every run is a new process = a cold connection, as after a pause
 between two dictations. Paid engines (soniox, elevenlabs) are never called.
@@ -151,4 +152,5 @@ def check():
     print("OK: every cell measured or explained" if not bad else f"MISSING {len(bad)}: " + ", ".join(bad[:12])); sys.exit(bool(bad))
 
 a = sys.argv[1:] or ["check"]
-{"clips": clips, "engines": lambda: engines(a[1:] or FREE), "correct": correct, "connect": connect, "wispr": wispr, "table": table, "check": check}[a[0]]()
+{"clips": clips, "engines": lambda: engines(a[1:] or FREE), "correct": correct, "connect": connect, "wispr": wispr, "table": table, "check": check,
+ "assembly": lambda: __import__("assembly_bench").main(a[1:], sys.modules["__main__"])}[a[0]]()
