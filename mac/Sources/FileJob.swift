@@ -436,7 +436,10 @@ enum FileAPI {
         let host = lines.first { $0.lowercased().hasPrefix("host:") }.map { $0.dropFirst(5).trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
         let origin = lines.first { $0.lowercased().hasPrefix("origin:") }.map { $0.dropFirst(7).trimmingCharacters(in: .whitespaces) }
         let hostOK = SettingsPage.isLoopback(host) && (method == "GET" || SettingsPage.originOK(origin))      // v87: exact; no other site's page may POST
-        if hostOK, method == "GET", let (type, page) = SettingsPage.file(target.components(separatedBy: "?")[0]) {      // v87: the settings page
+        let bare = target.components(separatedBy: "?")[0]
+        // v87: the settings page; v89: a take's recording
+        let sound = hostOK && method == "GET" && bare == "/api/take/audio" ? Retake.wav(Retake.query(target.components(separatedBy: "?").dropFirst().first ?? "", "id")) : nil
+        if hostOK, method == "GET", let (type, page) = sound.map({ ("audio/wav", $0) }) ?? SettingsPage.file(bare) {
             var r = Data("HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(page.count)\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n".utf8)
             r.append(page)
             c.send(content: r, completion: .contentProcessed { _ in c.cancel() })

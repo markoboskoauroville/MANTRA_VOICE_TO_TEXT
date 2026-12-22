@@ -270,13 +270,8 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             p.inHisApp { stripe.undoCorrection() }
         case "type_history":
             guard let text = recentText[v], !text.isEmpty else { return "that dictation has no text" }
-            if stripe.recorder.recording || stripe.busy { return "finish the dictation first" }
-            p.close()
-            p.inHisApp {
-                stripe.lastText = text
-                Typer.insert(text) { l in if l == .nowhere { stripe.notLanded("did not land") } }
-                appendLog("panel: typed again from History (\(text.count) characters)")
-            }
+            if let no = typeAgain(text) { return no }
+        case "take_again", "take_grammar", "take_style", "take_keep", "take_copy", "take_type", "take_undo", "take_test": return Retake.perform(a, v)      // v89
         case "cut": Chunker.on.toggle(); appendLog("panel: cut at pauses \(Chunker.on ? "on" : "off")")
         case "cut_seconds":
             guard let n = Double(v), n >= 1, n <= 5 else { return "the pause is 1 to 5 seconds" }
@@ -305,8 +300,21 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         case "update": p.close(); Updater.checkAtStart(delay: 0, manual: true)
         case "quit":
             if stripe.recorder.recording || stripe.busy { return "not while a dictation is open" }
+            if Retake.job != nil { return "wait, a dictation is still being worked on" }
             p.close(); menuBar.quit()
         default: return "unknown action \(a)"
+        }
+        return nil
+    }
+
+    /// words of an earlier dictation typed where he was; nil = on its way
+    static func typeAgain(_ text: String) -> String? {
+        if stripe.recorder.recording || stripe.busy { return "finish the dictation first" }
+        shared.close()
+        shared.inHisApp {
+            stripe.lastText = text
+            Typer.insert(text) { l in if l == .nowhere { stripe.notLanded("did not land") } }
+            appendLog("panel: typed again from History (\(text.count) characters)")
         }
         return nil
     }
@@ -329,7 +337,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                        var e = try? History.coder().1.decode(Entry.self, from: d) {
                         var v = Version(at: Date(), hear: h.title, style: "retried from the panel", lang: lang, heard: t, text: text)
                         v.landed = "typed (retry)"
-                        e.versions.append(v); History.save(e)
+                        e.append(v); History.save(e)
                     }
                     stripe.lastText = text
                     Typer.insert(text) { l in if l == .nowhere { stripe.notLanded("did not land") } }
@@ -399,6 +407,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         o["mic"] = ["name": cur?.name ?? "—", "list": mics] as [String: Any]
         o["stats"] = stats; o["open"] = shared.isOpen; o["dashboard"] = SettingsWeb.shared.isOpen
         o["front"] = ["app": frontApp ?? "", "pid": Int(frontPid)] as [String: Any]
+        o["take"] = Retake.live()                       // v89: the Retranscribe tab's job
         o["cut"] = Chunker.on; o["cut_seconds"] = Chunker.pauseSeconds; o["chunks"] = r.recording ? Chunker.shared.cuts : 0
         return o
     }
@@ -450,16 +459,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             let v = e.versions.first ?? e.latest
             let text = e.latest.text.trimmingCharacters(in: .whitespacesAndNewlines)
             if v.style == History.pendingStyle { continue }                         // still being written down
-            let failed = text.isEmpty
-            let landed = (v.landed ?? "").lowercased()
-            var tag = v.lang.uppercased()
-            if failed { tag = v.style.hasPrefix("failed") ? "failed" : "no text" }
-            else if e.latest.style.hasPrefix("failed") { tag = "partial" }
-            else if landed.contains("did not") { tag = "not landed" }
-            else if landed.hasPrefix("pasted") { tag = "pasted" }
-            else if landed.hasPrefix("typed") { tag = "typed" }
-            else if landed.hasPrefix("cancel") { tag = "cancelled" }
-            let why: String = v.style.hasPrefix("failed: ") ? String(v.style.dropFirst(8)) : "nothing heard"
+            let (tag, failed, why) = History.tag(e)
             let shown: String = failed ? "(" + why + ")" : firstWords(text)
             let canRetry = e.latest.style.hasPrefix("failed") && History.hasAudio(id)
             let row: [String: Any] = ["id": id, "time": tf.string(from: v.at), "words": shown, "tag": tag, "failed": failed, "retry": canRetry, "lang": v.lang]
@@ -552,6 +552,8 @@ enum DebugDoor {
     static let busy: [String: Any] = ["error": "main thread busy over 3 s"]
     static let routes = ["GET /debug", "GET /debug/state", "POST /debug/do {\"action\", \"value\"?}", "GET /debug/shot?out=/path.png[&example=idle|recording]", "GET /debug/log?lines=N"]
     static let actions = ["open", "close", "toggle", "record", "grammar", "style", "cut", "cut_seconds <1-5>", "retry_history <id>", "fix_grammar", "fix_style", "fix_undo", "type_history <id>",
+                          "take_again <id> <engine> <en|hr|auto>", "take_grammar <id> <version>", "take_style <id> <version>", "take_keep <id> <version>",
+                          "take_copy <id> <version>", "take_type <id> <version>", "take_undo <id>", "take_test </path/recording.wav>",
                           "lang <en|hr|auto>", "engine <id>", "mic <uid>", "suggestions", "copy_unlanded", "dictionary", "history", "settings", "blob", "update", "quit"]
 
     static func route(_ method: String, _ path: String, _ body: Data, query: String) -> (Int, [String: Any]) {

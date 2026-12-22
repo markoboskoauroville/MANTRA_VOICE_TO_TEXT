@@ -19,7 +19,15 @@ const S = { app: 'x', version: 88, stamp: 'a', state: 'ready', route: 'direct', 
 S.live = { state: 'idle', elapsed: 0, lang: 'en', engine: { id: 'groq_v3', name: 'Groq large-v3' }, route: 'route: direct', hotkeys: 'F1 English · F2 Croatian', grammar: true, style: false, unlanded: true, blob: false, limit: 6000, chunks: 0,
   fix: { working: false, undo: true, line: 'Fix grammar: done', ok: true, app: 'TextEdit' }, stats: { lines: ['English: example engine', 'Croatian: example engine'] },
   history: [{ id: 'a1', time: '09:46', words: 'example <b>one</b>…', tag: 'typed' }, { id: 'a2', time: '09:44', words: '(no connection)', tag: 'failed', failed: true, retry: true }, { id: 'a3', time: '09:40', words: '(nothing heard)', tag: 'no text', failed: true }] };
-const TABS = { dictate: 'record,dictating,fix', retranscribe: 'again', history: 'recent', engines: 'engines,route', text: 'text,words', statistics: 'stats', settings: 'keys,sound,app' };
+const TABS = { dictate: 'record,dictating,fix', retranscribe: 'takes,again,compare', history: 'recent', engines: 'engines,route', text: 'text,words', statistics: 'stats', settings: 'keys,sound,app' };
+// the takes with kept audio, and what the door's take_* actions do to them (Retake.swift)
+const ver = (n, title, text, why = '') => ({ n, title, text, why });
+const T = { t1: { id: 't1', time: '10:02', lang: 'en', engine: 'groq_v3', seconds: 2, noisy: true, kept: 0, undo: '', versions: [ver(0, '1. Groq EN', 'we meat at the <b>studio</b> on friday')] },
+  t2: { id: 't2', time: '09:58', lang: 'hr', engine: 'deepgram', seconds: 61, noisy: false, kept: 0, undo: '', versions: [ver(0, '1. Deepgram HR', '', 'no connection')] } };
+const row = (x, words, tag, failed) => ({ id: x.id, time: x.time, words, tag, failed, noisy: x.noisy, lang: x.lang, seconds: x.seconds });
+S.live.take = { working: false, rev: 0, line: '', id: '' };
+const wav = () => { const n = 32000, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; };
+function result(id, title, text, line) { const x = T[id]; x.versions.push(ver(x.versions.length, (x.versions.length + 1) + '. ' + title, text)); x.undo = line; S.live.take = { working: false, rev: S.live.take.rev + 1, line, ok: true, id }; }
 let layout = {}, sent = [], refuse = false;
 const srv = http.createServer((q, r) => {
   const u = q.url.split('?')[0], F = { '/settings': 'settings/index.html', '/dashboard': 'settings/index.html', '/settings/panels.js': 'settings/panels.js', '/settings/panels.css': 'settings/panels.css', '/settings/mantra.css': 'panel/mantra.css' };
@@ -28,6 +36,9 @@ const srv = http.createServer((q, r) => {
     r.setHeader('Content-Type', 'application/json'); const j = b ? JSON.parse(b) : null;
     if (u === '/api/state') return r.end(JSON.stringify(S));
     if (u === '/api/layout') { const pg = new URL(q.url, 'http://x').searchParams.get('page'); if (j) layout[pg] = j; return r.end(JSON.stringify(layout[pg] || {})); }
+    if (u === '/api/takes') return r.end(JSON.stringify({ takes: [row(T.t1, 'we meat at the <b>studio</b>…', 'typed'), row(T.t2, '(no connection)', 'failed', true)] }));
+    if (u === '/api/take') return r.end(JSON.stringify(T[new URL(q.url, 'http://x').searchParams.get('id')]));
+    if (u === '/api/take/audio') { r.setHeader('Content-Type', 'audio/wav'); return r.end(wav()); }
     sent.push([u.slice(5), j]);
     if (refuse) { r.statusCode = 400; return r.end('{"ok":false,"error":"F2 is already the other language\'s key"}'); }
     if (u === '/api/set') S.settings[j.key] = j.value;
@@ -61,7 +72,7 @@ const srv = http.createServer((q, r) => {
     const did = async (n, want) => { for (let i = 0; i < 50 && last() !== JSON.stringify(want); i++) await p.waitForTimeout(20); await p.waitForTimeout(30); t(n, last() === JSON.stringify(want), sent.at(-1)); };
     const at = async e => go(await e.evaluate(x => x.closest('[data-tab]').dataset.tab));
     for (const e of await p.$$('button.mp-switch[data-k]')) { await at(e); const k = await e.getAttribute('data-k'), was = S.settings[k]; await e.click(); await did('switch ' + k, ['set', { key: k, value: !was }]); t('  shown', (await e.getAttribute('aria-checked')) === String(!was), was); }
-    for (const e of await p.$$('select')) { await at(e); const k = await e.getAttribute('data-k'), o = S.options[k].find(x => x.ok && x.v !== S.settings[k]); await e.selectOption(o.v); await did('choice ' + k, ['set', { key: k, value: o.v }]); }
+    for (const e of await p.$$('select[data-k]')) { await at(e); const k = await e.getAttribute('data-k'), o = S.options[k].find(x => x.ok && x.v !== S.settings[k]); await e.selectOption(o.v); await did('choice ' + k, ['set', { key: k, value: o.v }]); }
     await go('dictate');
     const act = async (n, sel, a, v = '') => { await p.click(sel); await did(n, ['do', { action: a, value: v }]); };
     await act('record', '#big', 'record'); await act('grammar', '#swG', 'grammar'); await act('style', '#swS', 'style');
@@ -75,7 +86,30 @@ const srv = http.createServer((q, r) => {
     S.live.state = 'idle'; S.live.style = true; await p.waitForTimeout(1200); t('style includes grammar, which is locked', await p.isDisabled('#swG') && (await p.getAttribute('#swG', 'aria-checked')) === 'true', 0); S.live.style = false;
     await go('history'); await act('type again', '#hist button:nth-of-type(1)', 'type_history', 'a1');
     t('dictations are text, not HTML', await p.evaluate(() => !document.querySelector('#hist b')), 0); t('nothing to type: not a button that acts', await p.isDisabled('#hist button:nth-of-type(3)'), 0);
-    await go('retranscribe'); await act('a failed take again', '#failed button', 'retry_history', 'a2');
+    await act('a failed take again', '#hist button:nth-of-type(2)', 'retry_history', 'a2');
+    // RETRANSCRIBE: a take is chosen, heard, written down again, corrected, compared, kept, undone
+    await go('retranscribe'); await p.waitForSelector('#takes button'); await p.waitForTimeout(200);
+    const txt = x => p.textContent(x), dis = x => p.isDisabled(`[data-take=${x}]`), beat = () => p.waitForTimeout(2400);
+    t('takes: noisy and failed are marked', /noisy/.test(await txt('#takes button:nth-of-type(1)')) && /failed/.test(await txt('#takes button:nth-of-type(2)')), await txt('#takes'));
+    t('the text it gave, as text', (await txt('#oldT')) === T.t1.versions[0].text && await p.evaluate(() => !document.querySelector('#oldT b, #takes b')), await txt('#oldT'));
+    t('another free engine is proposed', (await p.inputValue('#ae')) === 'deepgram', await p.inputValue('#ae'));
+    t('nothing new yet: nothing to keep or undo', await dis('take_keep') && await dis('take_undo'), 0);
+    await p.click('#play'); await p.waitForTimeout(700); t('the recording plays', (await txt('#play')) === 'Pause' && Number(await p.inputValue('#seek')) > 0, [await txt('#play'), await p.inputValue('#seek')]); await p.click('#play'); await p.waitForTimeout(100); t('  and stops', (await txt('#play')) === 'Play', 0);
+    await p.click('#al [data-v=hr]'); await act('transcribe again: engine and language', '[data-take=take_again]', 'take_again', 't1 deepgram hr');
+    S.live.take = { working: true, what: 'transcribing again with Deepgram HR', seconds: 3, rev: 0, line: '', id: 't1' }; await p.waitForTimeout(2300);
+    t('while it works: said, and nothing else starts', /Deepgram HR.*3 s/.test(await txt('#takeMsg')) && await dis('take_again') && await dis('take_grammar'), await txt('#takeMsg'));
+    result('t1', 'Deepgram HR', 'we meet at the <b>studio</b> on friday', 'transcribed again with Deepgram HR'); await beat();
+    t('old and new side by side', (await txt('#oldT')) === T.t1.versions[0].text && (await txt('#newT')) === T.t1.versions[1].text, await txt('#newT'));
+    t('only the changed words are marked', (await p.$$eval('#oldT .ch', x => x.map(e => e.textContent).join())) === 'meat' && (await p.$$eval('#newT .ch', x => x.map(e => e.textContent).join())) === 'meet', 0);
+    await p.screenshot({ path: out + '/tab_retranscribe_compare.png' });
+    await act('grammar on the new text', '[data-take=take_grammar]', 'take_grammar', 't1 1');
+    result('t1', 'grammar by Groq', 'We meet at the <b>studio</b> on Friday.', 'grammar corrected by Groq'); await beat();
+    t('the text worked on stands on the left', (await p.inputValue('#oldV')) === '1' && (await p.inputValue('#newV')) === '2', await p.inputValue('#oldV'));
+    await act('style', '[data-take=take_style]', 'take_style', 't1 2'); await act('copy', '[data-take=take_copy]', 'take_copy', 't1 2'); await act('type at the cursor', '[data-take=take_type]', 'take_type', 't1 2');
+    await act('keep', '[data-take=take_keep]', 'take_keep', 't1 2'); T.t1.kept = 2; S.live.take = { ...S.live.take, rev: 9, line: 'kept as the text of this take' }; await beat(); t('  kept once', await dis('take_keep') && /in use/.test(await txt('#newV')), await txt('#newV'));
+    await act('undo', '[data-take=take_undo]', 'take_undo', 't1'); T.t1.versions.pop(); T.t1.kept = 0; S.live.take = { ...S.live.take, rev: 10, line: 'undone' }; await beat(); t('  the version is gone', (await txt('#newT')) === T.t1.versions[1].text, await txt('#newT'));
+    await p.selectOption('#oldV', '1'); await p.waitForTimeout(50); t('any two versions can be compared', (await txt('#oldT')) === T.t1.versions[1].text, 0);
+    await p.click('#takes button:nth-of-type(2)'); await p.waitForTimeout(400); t('a failed take says why', /no connection/.test(await txt('#oldT')) && await dis('take_grammar') && await dis('take_copy') && !(await dis('take_again')), await txt('#oldT'));
     await go('settings'); await act('blob', '#blob', 'blob'); await act('quit', '[data-do=quit]', 'quit');
     await go('dictate'); await p.click('[data-k=language] [data-v=hr]'); await did('language', ['set', { key: 'language', value: 'hr' }]);
     await p.click('[data-k=cut_seconds] [data-v="4"]'); await did('pause is a number', ['set', { key: 'cut_seconds', value: 4 }]);
@@ -107,7 +141,7 @@ const srv = http.createServer((q, r) => {
   await go('settings'); await p.click('[data-tab=settings] .pn-menu-b'); await p.click('[data-tab=settings] [data-pn-a=reset]'); await p.waitForTimeout(800); t('reset', await order('settings') === first, await order('settings'));
   if (live && Object.keys(keep).length) await p.request.post(lay, { data: keep });
   }
-  if (!live) { S.stamp = 'b'; S.version = 89; await p.waitForTimeout(3200); t('page loads itself again after an update', (await p.textContent('#ver')) === 'Version 89', 0); refuse = true; srv.close(); srv.closeAllConnections(); await p.waitForTimeout(2500); t('says when the app is not running', (await p.textContent('#state')) === 'not running', await p.textContent('#state')); }
+  if (!live) { S.stamp = 'b'; S.version = 90; await p.waitForTimeout(3200); t('page loads itself again after an update', (await p.textContent('#ver')) === 'Version 90', 0); refuse = true; srv.close(); srv.closeAllConnections(); await p.waitForTimeout(2500); t('says when the app is not running', (await p.textContent('#state')) === 'not running', await p.textContent('#state')); }
   t('no page errors', !errs.length, errs);
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

@@ -14,10 +14,42 @@ struct Version: Codable {
     var landed: String? = nil              // v46: where the take went: typed, pasted, did not land, not typed (test), cancelled, failed
 }
 
+/// v89: one step of the Retranscribe tab, as it was before it: how many versions there were and which was the take's text
+struct TakeStep: Codable { let what: String; let count: Int; let kept: Int? }
+
 struct Entry: Codable {
     let id: String
     var versions: [Version]                    // the first is the take as typed; the others re-transcriptions
-    var latest: Version { versions.last! }
+    var kept: Int? = nil                       // v89: the version chosen as the take's text (nil: the last one, as before v89)
+    var steps: [TakeStep]? = nil               // v89: what Undo takes back
+
+    var keptIndex: Int { kept.flatMap { versions.indices.contains($0) ? $0 : nil } ?? versions.count - 1 }
+    var latest: Version { versions[keptIndex] }        // the take's text
+
+    init(id: String, versions: [Version]) { self.id = id; self.versions = versions }
+
+    /// a result beside the take's text, which stays what it is
+    mutating func addResult(_ v: Version, what: String) {
+        let now = keptIndex
+        steps = (steps ?? []) + [TakeStep(what: what, count: versions.count, kept: kept)]
+        versions.append(v)
+        kept = now
+    }
+    mutating func keep(_ n: Int) -> Bool {
+        guard versions.indices.contains(n), n != keptIndex else { return false }
+        steps = (steps ?? []) + [TakeStep(what: "kept version \(n + 1)", count: versions.count, kept: kept)]
+        kept = n
+        return true
+    }
+    /// the last step taken back; nil when there is none
+    mutating func undo() -> String? {
+        guard let s = steps?.popLast(), s.count > 0, s.count <= versions.count else { return nil }
+        versions.removeLast(versions.count - s.count)
+        kept = s.kept
+        return s.what
+    }
+    /// a new version that is the take's text at once (the History window, the panel's retry); the steps before it are settled
+    mutating func append(_ v: Version) { versions.append(v); kept = nil; steps = nil }
 }
 
 enum History {
@@ -128,6 +160,39 @@ enum History {
         guard let d = try? Data(contentsOf: url), var e = try? coder().1.decode(Entry.self, from: d), !e.versions.isEmpty else { return }
         e.versions[0].landed = landed
         save(e)
+    }
+
+    /// a take's name as begin() makes it; nothing else becomes part of a path
+    static func valid(_ id: String) -> Bool { id.range(of: "^[0-9]{8}-[0-9]{6}-[0-9A-Fa-f]{4}$", options: .regularExpression) != nil }
+    static func entry(_ id: String) -> Entry? {
+        guard valid(id), let d = try? Data(contentsOf: folder.appendingPathComponent(id).appendingPathComponent("entry.json")),
+              let e = try? coder().1.decode(Entry.self, from: d), !e.versions.isEmpty else { return nil }
+        return e
+    }
+    /// read, changed, written; on the main thread, so no change is lost. nil: there is no such take
+    static func change<T>(_ id: String, _ f: (inout Entry) -> T) -> T? {
+        guard var e = entry(id) else { return nil }
+        let r = f(&e)
+        save(e)
+        return r
+    }
+
+    /// why a version has no text
+    static func why(_ v: Version) -> String {
+        v.style.hasPrefix("failed: ") ? String(v.style.dropFirst(8)) : v.style.hasPrefix("dropped") ? "too quiet, it was not sent" : "nothing heard"
+    }
+    /// the mark of a take in the lists of the panel and the dashboard
+    static func tag(_ e: Entry) -> (tag: String, failed: Bool, why: String) {
+        let v = e.versions[0], landed = (v.landed ?? "").lowercased()
+        let failed = e.latest.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        var tag = v.lang.uppercased()
+        if failed { tag = v.style.hasPrefix("failed") ? "failed" : v.style.hasPrefix("dropped") ? "quiet" : "no text" }
+        else if e.latest.style.hasPrefix("failed") { tag = "partial" }
+        else if landed.contains("did not") { tag = "not landed" }
+        else if landed.hasPrefix("pasted") { tag = "pasted" }
+        else if landed.hasPrefix("typed") { tag = "typed" }
+        else if landed.hasPrefix("cancel") { tag = "cancelled" }
+        return (tag, failed, why(v))
     }
 
     static func save(_ e: Entry) {
@@ -595,8 +660,8 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
             if !result.hasPrefix("✗ ") { result = Fix.after(result, lang: he.lang == "auto" ? "auto" : he.lang) }
             DispatchQueue.main.async {
                 if !result.hasPrefix("✗ ") {
-                    var updated = e
-                    updated.versions.append(Version(at: Date(), hear: Hear.used ?? he.title, style: styleTitle.isEmpty ? StyleEngine.off.title : styleTitle,
+                    var updated = History.entry(e.id) ?? e          // v89: as it is now, the dashboard may have added to it
+                    updated.append(Version(at: Date(), hear: Hear.used ?? he.title, style: styleTitle.isEmpty ? StyleEngine.off.title : styleTitle,
                                                     lang: he.lang, heard: words, text: result))
                     History.save(updated)
                     if let i = self.everything.firstIndex(where: { $0.id == e.id }) { self.everything[i] = updated }

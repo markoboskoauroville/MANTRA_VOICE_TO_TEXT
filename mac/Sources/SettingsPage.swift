@@ -168,7 +168,11 @@ enum SettingsPage {
         s["language"] = HearEngine.current.lang
         for l in HearEngine.langs {
             s["engine_" + l] = Slot.engine(l)
-            o["engine_" + l] = Catalog.all.map { option($0.id, Stats.name($0, l), Catalog.available($0)) }
+            o["engine_" + l] = Catalog.all.map { s -> [String: Any] in
+                var e = option(s.id, Stats.name(s, l) + (s.paid ? " · paid" : ""), Catalog.available(s))
+                e["paid"] = s.paid
+                return e
+            }
             s["text_" + l] = (TextMode(rawValue: UserDefaults.standard.string(forKey: Slot.key("textMode", l)) ?? "") ?? .styleCorrect).rawValue
             o["text_" + l] = TextMode.allCases.map { option($0.rawValue, $0 == .plain ? "As spoken" : $0.title) }
             s["model_" + l] = Slot.correction(l).rawValue
@@ -227,6 +231,11 @@ enum SettingsPage {
         case ("GET", "/api/state"):
             guard let s = DebugDoor.onMain(3, { state() }) else { return (503, DebugDoor.busy) }
             return (200, s)
+        case ("GET", "/api/takes"): return (200, ["takes": Retake.takes()])        // v89: the Retranscribe tab; its actions: /api/do take_*
+        case ("GET", "/api/take"):
+            guard let t = Retake.take(Retake.query(query, "id")) else { return (404, ["error": "no such dictation, or its audio is gone"]) }
+            return (200, t)
+        case ("GET", "/api/take/audio"): return (404, ["error": "that dictation has no audio any more"])       // (the sound itself: FileAPI.respond)
         case ("POST", "/api/set"):
             guard let k = b["key"] as? String else { return (400, ["ok": false, "error": "send {\"key\", \"value\"}"]) }
             return main { set(k, b["value"]) }
@@ -280,9 +289,11 @@ enum SettingsPage {
         for t in tabs where !html.contains("data-tab=\"\(t)\"") { bad.append("no tab \(t)") }
         // every action the page has a button for is one QuickPanel.perform knows
         let known = Set(DebugDoor.actions.map { String($0.split(separator: " ")[0]) })
-        for part in html.components(separatedBy: " data-do=\"").dropFirst() {
-            let a = String(part.prefix { $0 != "\"" })
-            if !known.contains(a) { bad.append("no action \(a)") }
+        for mark in [" data-do=\"", " data-take=\""] {
+            for part in html.components(separatedBy: mark).dropFirst() {
+                let a = String(part.prefix { $0 != "\"" })
+                if !known.contains(a) { bad.append("no action \(a)") }
+            }
         }
         if flag(1 as NSNumber) != nil || flag(true) != true || number(true, 0...5) != nil || number(3, 1...5) != 3 || number(9, 1...5) != nil { bad.append("types") }
         return bad
@@ -344,7 +355,9 @@ final class SettingsWeb: NSObject, WKNavigationDelegate {
         w.minSize = NSSize(width: 380, height: 360)
         if !w.setFrameUsingName("VoxDashboard") { w.center() }
         w.setFrameAutosaveName("VoxDashboard")
-        let v = SettingsWebView(frame: w.contentView!.bounds, configuration: WKWebViewConfiguration())
+        let cfg = WKWebViewConfiguration()
+        cfg.mediaTypesRequiringUserActionForPlayback = []         // v89: Play first fetches the recording, then plays
+        let v = SettingsWebView(frame: w.contentView!.bounds, configuration: cfg)
         v.autoresizingMask = [.width, .height]
         v.navigationDelegate = self
         v.setValue(false, forKey: "drawsBackground")

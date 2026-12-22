@@ -1478,6 +1478,7 @@ if CommandLine.arguments.contains("--selftest") {
         t("history: nothing pending is left", History.recover() == 0)
         try? FileManager.default.removeItem(at: hdir)
     }
+    for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
     // v83: the window's pure parts (no window is made here) and the History undo (an entry switched off stops correcting)
     t("dictionary window: three tabs, the first column is the switch", DictionaryWindow.Kind.allCases.count == 3 && DictionaryWindow.Kind.allCases.allSatisfy { $0.columns.first?.0 == "on" })
