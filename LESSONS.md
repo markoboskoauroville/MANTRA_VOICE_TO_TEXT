@@ -356,3 +356,5 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - Compare a take only with a clip of the same length: "the app adds 2 s" was a 23 s take against an 18 s clip.
 - "Not acquired by Runner" can happen three times in a row; the fourth try got one. No code change helps.
 - A release tested from a scratch folder is a new program to Little Snitch: sign it "Mantra Apps" first. If every call then fails with "network", look for an open alert: the watcher can block itself when the pointer rests on the button it pressed (`~/.mantra/littlesnitch_auto.log`, "covered"); moving the pointer aside frees it.
+
+- 23.12.2026, silent dictation test: a loopback set as the Mac default input is ignored on purpose (InputDevice.current), so set `defaults write com.mantra.voicetotext inputDevice BlackHole2ch_UID` and delete it after. Feed it with `say -a <numeric id>` (ids: `say -a "?"`); `say -a "BlackHole 2ch"` crashes. Sounds are already off (chimesOn 0).
