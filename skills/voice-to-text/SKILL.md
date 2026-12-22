@@ -175,3 +175,7 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 - A click on VOX opens http://127.0.0.1:8865/dashboard in its own window, tabs Dictate, Retranscribe, History, Engines, Text, Statistics, Settings (#tab in the address). Settings through /api/set, the panel's actions through POST /api/do {action, value} = QuickPanel.perform; state in /api/state `live`. The small v85 panel opens only by POST /debug/do open.
 - Tests: `node tests/dashboard_test.cjs <folder> controls` and `... panels` (run both at once), `... live` (changes no setting).
 - After `appinstall` read /health: with "(Mantra)" in the name it does not see the running copy; quit through the door, then open.
+
+## v89-v90 (22.12.2026): the Retranscribe tab
+- Dashboard tab: takes with kept audio, player, transcribe again (engine + language), grammar / style on the recorded text, two versions side by side, keep / undo. Retake.swift; actions `take_*` through /api/do; reads /api/takes, /api/take, /api/take/audio.
+- Test without a voice: `python3 tests/retranscribe_live.py /full/noisy.wav [engine engine]` on the running app (makes a take, checks, undoes, deletes it; `--keep` leaves it). Style costs one Opus call (about $0.004).
