@@ -252,7 +252,7 @@ final class DictionaryWindow: NSObject, NSTableViewDataSource, NSTableViewDelega
 
         // TRY IT
         let tryTitle = wide("Try it", Cu.copper)
-        let tryHelp = NSTextField(wrappingLabelWithString: "Hold F1 and speak while this window is in front, or type here. Below you see what was heard and what the dictionary made of it.")
+        let tryHelp = NSTextField(wrappingLabelWithString: "Press \(HotKey.chosen) (English) or \(HotKey.chosenHR) (Croatian) and speak while this window is in front, or type here. Below you see what was heard and what the dictionary made of it.")
         tryHelp.textColor = Cu.ink; tryHelp.font = .systemFont(ofSize: 13); tryHelp.maximumNumberOfLines = 2
         tryHelp.translatesAutoresizingMaskIntoConstraints = false
         let heardL = wide("Heard"), writtenL = wide("Written"), ruleL = wide("Rule that fired")

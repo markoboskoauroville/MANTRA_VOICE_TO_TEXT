@@ -16,7 +16,7 @@ Until v1 "Mantra Voice to Text" (renamed 1.11.2026 at Marko's word, v2). Website
 
 **v62 (21.11.2026):** a small ellipse with a 20-bar live spectrum shows at the bottom of the screen while a take records (RecordingIndicator.swift).
 
-Press F1, talk, press F1 again: your words are typed wherever the cursor is. Whisper Turbo runs on your own computer
+Press F1 (English) or F2 (Croatian), talk, press it again: your words are typed wherever the cursor is. Whisper Turbo runs on your own computer
 (offline, nothing leaves the machine); an optional Anthropic key adds Auto correct and the STYLE button.
 
 **v3 (1.11.2026): one app.** Marko: *"Please unite these two apps. So public one is also my local one and everything is

@@ -163,6 +163,13 @@ final class HotKey {
         get { UserDefaults.standard.string(forKey: "hotkeyHR") ?? "F2" }
         set { UserDefaults.standard.set(newValue, forKey: "hotkeyHR") }
     }
+    // v93 (Marko, 22.12.2026: "F2 is also keyboard shortcut. You forget to tell about F2, which is my mother tongue."): one place
+    // says both keys, each with its language and the engine set for it: the menu bar's hover card and the statistics
+    static func hint(en: String = chosen, hr: String = chosenHR) -> String { "Press \(en) for English or \(hr) for Croatian, and talk" }
+    static func lines(en: String = chosen, hr: String = chosenHR) -> [String] {
+        func engine(_ l: String) -> String { Catalog.byId(Slot.engine(l)).map { Stats.name($0, l) } ?? Slot.engine(l) }
+        return ["\(en) English: " + engine("en"), "\(hr) Croatian (hrvatski): " + engine("hr")]
+    }
 
     init?(code: UInt32, id: UInt32, _ handler: @escaping () -> Void) {
         self.id = id

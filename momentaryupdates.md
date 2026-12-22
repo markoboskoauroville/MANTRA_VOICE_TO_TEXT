@@ -525,3 +525,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > Please, for Vox, synchronize my engines for transcription and retranscription. Transcription engine is a master and it should be selected by default when I go to retranscribe. And usually the mistake is why I'm retranscribing, because I miss the language and then I just switch the language and I use the same model for retranscription. Make this.
 
 - **Status:** v93: Retranscribe opens on the other language with the engine set for it (TAKEOVER v93).
+
+> Hover over icon of Vox in the menu bar gives nice and beautiful status, but one thing is missing. You said F1 is a keyboard shortcut, yes, but F2 is also keyboard shortcut. You forget to tell about F2, which is my mother tongue.
+
+- **Status:** v93: the hover, the statistics, the blob's line, the tips and README name both keys, read from the settings (TAKEOVER v93). The public download page still says F1 only: it changes at its next publishing, on his yes.

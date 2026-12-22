@@ -377,7 +377,6 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let r = stripe.recorder
         let st = r.recording ? (r.paused ? "paused" : "recording") : Correct.working ? "fixing" : (stripe.busy || stripe.styling) ? "writing" : "idle"
         let h = HearEngine.current
-        let d = UserDefaults.standard
         let engines: [[String: Any]] = stripe.engineItems().compactMap { i in
             guard let id = i.representedObject as? String else { return nil }
             return ["id": id, "label": i.title, "on": i.state == .on, "ok": i.isEnabled] as [String: Any]
@@ -389,17 +388,15 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if let s = fixStart { fix["seconds"] = Int(Date().timeIntervalSince(s)) }
         if let a = frontApp { fix["app"] = a }
         if let o = fixOK { fix["ok"] = o }
-        func eng(_ l: String) -> String { Catalog.byId(Slot.engine(l)).map { Stats.name($0, l) } ?? Slot.engine(l) }
         var stats = recentStats
-        stats["lines"] = ["English: " + eng("en"), "Croatian: " + eng("hr"), "Route: " + (Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct")]
+        stats["lines"] = HotKey.lines() + ["Route: " + (Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct")]
         let route = Frankfurt.badge == "FRA" ? "Frankfurt" : "direct"
-        let keyEN = d.string(forKey: "hotkey") ?? "F1", keyHR = d.string(forKey: "hotkeyHR") ?? "F2"
         var o: [String: Any] = [:]
         o["version"] = appVersion; o["state"] = st; o["elapsed"] = Int(r.elapsed); o["lang"] = h.lang
         o["engine"] = ["id": h.id, "name": h.spec.short] as [String: Any]
         o["engines"] = engines
         o["route"] = "route: " + route
-        o["hotkeys"] = "\(keyEN) English · \(keyHR) Croatian"
+        o["hotkeys"] = "\(HotKey.chosen) English · \(HotKey.chosenHR) Croatian"
         o["grammar"] = grammarOn; o["style"] = styleOn; o["correction_model"] = StyleEngine.current.title
         o["unlanded"] = stripe.unlanded && !stripe.lastText.isEmpty
         o["suggestions"] = TypingSuggest.on; o["blob"] = stripe.blobShown

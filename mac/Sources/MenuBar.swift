@@ -160,7 +160,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
                 .font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: badge == "FRA" ? Host.green : Host.gold, .baselineOffset: 1]))
             b.attributedTitle = t
             b.setAccessibilityLabel("Vox to Txt (Mantra), route " + (badge == "FRA" ? "Frankfurt" : "direct"))
-            b.toolTip = (s == .processing ? "Vox to Txt: writing it down" : "Vox to Txt: ready (F1)") + (badge == "FRA" ? " · route: Frankfurt" : " · route: direct")
+            b.toolTip = (s == .processing ? "Vox to Txt: writing it down" : "Vox to Txt: ready (\(HotKey.chosen) English, \(HotKey.chosenHR) Croatian)") + (badge == "FRA" ? " · route: Frankfurt" : " · route: direct")
         }
     }
 

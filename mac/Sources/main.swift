@@ -410,7 +410,7 @@ final class Stripe: NSObject {
         dot.color = Ink.green
         refresh()
         let word = VoiceWords.enabled ? "SAY \"\(VoiceWords.start.uppercased())\" · " : ""          // v22
-        say("IDLE · " + word + "\(HotKey.chosen) TO TALK · " + engines, Ink.dim)       // v9: "put the idle in the status line"
+        say("IDLE · " + word + "\(HotKey.chosen) EN, \(HotKey.chosenHR) HR TO TALK · " + engines, Ink.dim)       // v9: "put the idle in the status line"
     }
 
     /// v9 (Marko, 8.11.2026: "In status line, please put the idle. So I know it's idle"): a few seconds after a take is
@@ -1479,6 +1479,9 @@ if CommandLine.arguments.contains("--selftest") {
         try? FileManager.default.removeItem(at: hdir)
     }
     for (name, ok) in SettingsFind.selfTests() { t("settings search: " + name, ok) }       // v91
+    let keyLines = HotKey.lines(en: "F5", hr: "F6"), keyCard = MenuDisplay().hoverContent()        // v93: both keys, from the settings
+    t("hover: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") } && HotKey.hint(en: "F5", hr: "F6") == "Press F5 for English or F6 for Croatian, and talk")
+    t("hover: the card shows the keys set now", keyCard.what == HotKey.hint() && Array(keyCard.lines.prefix(2)) == HotKey.lines())
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
     // v83: the window's pure parts (no window is made here) and the History undo (an entry switched off stops correcting)

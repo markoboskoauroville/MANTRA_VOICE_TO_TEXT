@@ -90,11 +90,9 @@ final class MenuDisplay: NSObject {
         let secs = Int(r?.elapsed ?? 0)
         let (st, col): (String, NSColor) = (r?.recording ?? false) ? ((r?.paused ?? false) ? ("PAUSED", .systemOrange) : ("RECORDING", .systemRed))
             : (stripe?.busy ?? false) ? ("WRITING", .systemYellow) : ("READY", .systemGreen)
-        let d = UserDefaults.standard
-        func eng(_ l: String) -> String { let id = d.string(forKey: "engine_" + l) ?? "assemblyai"; return Catalog.byId(id).map { Stats.name($0, l) } ?? id }
-        var lines = ["English: " + eng("en"), "Croatian: " + eng("hr"), "Route: " + (Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct")]
+        var lines = HotKey.lines() + ["Route: " + (Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct")]
         if r?.recording ?? false { lines.insert(String(format: "Take: %d:%02d", secs / 60, secs % 60), at: 0) }
-        return HoverCard.Content(name: "Vox to Txt (Mantra)", what: "Press F1, talk, the text is typed at the cursor", state: st, stateColor: col, lines: lines)
+        return HoverCard.Content(name: "Vox to Txt (Mantra)", what: HotKey.hint(), state: st, stateColor: col, lines: lines)
     }
 
     // v45 (Marko, 17.11.2026: "if the text do not land ... I want to then click on menu bar item, and then it copies the text, and

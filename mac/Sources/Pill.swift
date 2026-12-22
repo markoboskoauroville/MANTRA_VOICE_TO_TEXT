@@ -488,7 +488,7 @@ final class PillFace: NSView {
                                tip: "Copy the last words to the clipboard, then ⌘V where you want them", copy)
         self.copy.text = "COPY"
         self.gear = BlobButton("gearshape.fill", NSRect(x: 482, y: 2, width: 36, height: 36), circle: nil, tint: white, tip: "Settings: the recognition model, the correction model, the API keys, the history", gear)
-        self.send = BlobButton("arrow.up", NSRect(x: 524, y: 2, width: 36, height: 36), circle: BLUE, tint: white, tip: "Send: write it down and type it (F1)", send)
+        self.send = BlobButton("arrow.up", NSRect(x: 524, y: 2, width: 36, height: 36), circle: BLUE, tint: white, tip: "Send: write it down and type it (\(HotKey.chosen) or \(HotKey.chosenHR))", send)
         pill.addSubview(self.close); pill.addSubview(wave); pill.addSubview(grip); grip.setAccessibilityIdentifier("grip")
         for b in [self.lang!, self.engine!, self.mode!, self.pause!, self.style!, self.copy!, self.gear!] { pill.addSubview(b) }   // v61: send is not shown
         for (b, id) in [(self.close!, "close"), (self.lang!, "language"), (self.engine!, "engine"), (self.mode!, "textMode"), (self.pause!, "pause"), (self.style!, "style"), (self.copy!, "copy"),

@@ -379,7 +379,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         for (title, views) in tabsContent { addTab(title, page(views)) }
         let about: [NSView] = [
             label("Vox to Txt (Mantra) · version \(appVersion)", bold: true),
-            para("F1 talks; the words are typed into the text box you clicked into last. Two selectors on the blob: the language (EN · HR · AUTO) and the text mode (STY · S+C · COR)."),
+            para("\(HotKey.chosen) talks in English, \(HotKey.chosenHR) in Croatian; the words are typed into the text box you clicked into last. Two selectors on the blob: the language (EN · HR · AUTO) and the text mode (STY · S+C · COR)."),
             para("Local API on 127.0.0.1:8865: GET /status, GET /engines, POST /hear?lang=, POST /mode, GET /target, POST /transcribe, GET /job/<id>."),
             para("Log: ~/Library/Logs/voice-to-text-mantra.log"),
         ]
