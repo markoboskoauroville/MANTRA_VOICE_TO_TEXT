@@ -8,6 +8,11 @@ import UniformTypeIdentifiers
 /// the window's content view: a file dropped anywhere on it starts a transcription
 final class DropBox: NSView {
     var onDrop: ((URL) -> Void)?
+    var onFind: (() -> Void)?          // v91: Command F
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        if e.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, e.charactersIgnoringModifiers?.lowercased() == "f", let onFind { onFind(); return true }
+        return super.performKeyEquivalent(with: e)
+    }
     override init(frame: NSRect) { super.init(frame: frame); registerForDraggedTypes([.fileURL]) }
     required init?(coder: NSCoder) { fatalError() }
     func firstFile(_ s: NSDraggingInfo) -> URL? {

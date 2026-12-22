@@ -4,6 +4,7 @@
 //   ... <folder> controls | panels                                 half of it, so both halves can run at the same time
 //   ... <folder> hidden                                            the page out of sight (window closed, tab behind): a playing
 //                                                                  recording stops when a dictation starts, never into his microphone
+//   ... <folder> search                                            the search field over the settings
 //   node tests/dashboard_test.cjs <folder> live                  the running app: reads and lays out only, changes no setting
 const { chromium } = require('/Users/markobosko/Developer/arkod_web/node_modules/playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -32,7 +33,7 @@ const wav = () => { const n = 32000, b = Buffer.alloc(44 + n * 2); b.write('RIFF
 function result(id, title, text, line) { const x = T[id]; x.versions.push(ver(x.versions.length, (x.versions.length + 1) + '. ' + title, text)); x.undo = line; S.live.take = { working: false, rev: S.live.take.rev + 1, line, ok: true, id }; }
 let layout = {}, sent = [], refuse = false;
 const srv = http.createServer((q, r) => {
-  const u = q.url.split('?')[0], F = { '/settings': 'settings/index.html', '/dashboard': 'settings/index.html', '/settings/panels.js': 'settings/panels.js', '/settings/panels.css': 'settings/panels.css', '/settings/mantra.css': 'panel/mantra.css' };
+  const u = q.url.split('?')[0], F = { '/settings': 'settings/index.html', '/dashboard': 'settings/index.html', '/settings/panels.js': 'settings/panels.js', '/settings/panels.css': 'settings/panels.css', '/settings/search.js': 'settings/search.js', '/settings/mantra.css': 'panel/mantra.css' };
   if (F[u]) { r.setHeader('Content-Type', u.endsWith('js') ? 'text/javascript' : u.endsWith('css') ? 'text/css' : 'text/html; charset=utf-8'); return r.end(fs.readFileSync(path.join(R, F[u]))); }
   let b = ''; q.on('data', d => b += d).on('end', () => {
     r.setHeader('Content-Type', 'application/json'); const j = b ? JSON.parse(b) : null;
@@ -80,6 +81,31 @@ const srv = http.createServer((q, r) => {
     await p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
     S.live.state = 'recording'; await p.waitForTimeout(2600); t('out of sight: a dictation starts, the recording stops', await paused(), 0);
     await b.close(); srv.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
+  }
+  // THE SEARCH (v91): rows and panels of every settings tab at once, the real controls, nothing else changed by it
+  if (part === 'search' || part === 'all' || live) {
+    const seen = q => p.evaluate(x => [...document.querySelectorAll(x)].filter(e => e.offsetParent).map(e => e.dataset.k || e.dataset.panel || e.id || e.dataset.open), q);
+    const type = async q => { await p.fill('#find', q); await p.waitForTimeout(60); }, marked = () => p.evaluate(() => [...(CSS.highlights.get('found') || [])].map(String).join('|'));
+    await go('engines'); await p.keyboard.press('Meta+f'); t('Cmd+F goes to the field', await p.evaluate(() => document.activeElement.id === 'find'), 0);
+    await p.keyboard.type('hotkey'); await p.waitForTimeout(60); t('hotkey: the two keys, from another tab', (await seen('[data-k]')).join() === 'key_en,key_hr' && (await seen('[data-panel]')).join() === 'keys', [await seen('[data-k]'), await seen('[data-panel]')]);
+    await type('microphone'); t('the matching words are marked', /^(microphone\|?)+$/i.test(await marked()), await marked()); if (!live) await p.screenshot({ path: out + '/search_microphone.png' });
+    for (const e of await p.evaluate(() => SettingsSearch.list.filter(e => e.at).map(e => [e.id, e.label, e.at, e.tab]))) { await type(e[1]); const ok = await p.evaluate(([, , at, tab]) => { const x = document.querySelector(`[data-tab=${tab}] ${at}`); return !!x && !!x.offsetParent; }, e); if (!ok) t('its own label shows ' + e[0], false, e); }
+    const blind = await p.evaluate(async () => { const bad = [], f = document.getElementById('find'); for (const e of SettingsSearch.list.filter(e => e.at)) { const x = document.querySelector(`[data-tab=${e.tab}] ${e.at}`), r = x.closest('.row'), l = r && r.querySelector('label,.l'); const w = l && l.firstChild.textContent; if (w && !SettingsSearch.find(w).some(y => y.id === e.id)) bad.push([e.id, w]); } return bad; });
+    t('every setting is found by the words the page shows', !blind.length, blind);
+    await type('benchmark'); t('what only the window has is named, not called missing', await p.isVisible('#findWin button') && !(await p.isVisible('#findNone')), await p.textContent('#findWin'));
+    await type('qqzzx'); t('nothing: it is said', (await p.textContent('#findNone')).trim() === 'No setting found' && await p.isVisible('#findNone') && !(await seen('[data-panel]')).length, 0);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(60); t('Esc clears, the tab is back whole', (await p.inputValue('#find')) === '' && (await p.isHidden('#findNone')) && (await seen('[data-panel]')).join() === 'engines,route' && !(await marked()) && await p.evaluate(() => location.hash === '#engines'), await seen('[data-panel]'));
+    await type('engine'); await p.click('#findX'); await p.waitForTimeout(60); t('x clears', (await seen('[data-panel]')).join() === 'engines,route' && (await p.isHidden('#findX')), await seen('[data-panel]'));
+    await type('engine'); await p.click('#tabs a[href="#engines"]'); await p.waitForTimeout(60); t('a click on the same tab ends the search', (await p.inputValue('#find')) === '' && (await seen('[data-panel]')).join() === 'engines,route', 0);
+    await type('engine'); await go('text'); t('a click on another tab too', (await p.inputValue('#find')) === '' && (await seen('[data-panel]')).join() === 'text,words', await seen('[data-panel]'));
+    if (!live) {
+      await go('settings'); await p.click('[data-panel=sound] .pn-fold'); await p.click('[data-tab=settings] [data-pn-tg=keys]'); await p.waitForTimeout(100); await type('key'); t('a folded or hidden panel is opened for the search', (await seen('[data-k]')).includes('key_en'), await seen('[data-k]'));
+      await type('quiet'); await p.click('[data-k=duck]'); await p.waitForTimeout(150); t('the control works in the search', JSON.stringify(sent.at(-1)) === '["set",{"key":"duck","value":false}]' && (await seen('[data-k]')).join() === 'duck', sent.at(-1));
+      await type(''); t('  and is as he left it after', await p.evaluate(() => document.querySelector('[data-panel=sound]').classList.contains('pn-folded') && document.querySelector('[data-panel=keys]').classList.contains('pn-hidden')), 0);
+      await p.click('[data-tab=settings] .pn-menu-b'); await p.click('[data-tab=settings] [data-pn-a=reset]'); await p.waitForTimeout(300); S.settings.duck = true; sent = [];
+      await p.setViewportSize({ width: 400, height: 860 }); await type('engine'); t('narrow window fits', await wide(p) <= 0, await wide(p)); await type(''); await p.setViewportSize({ width: 1280, height: 860 });
+    }
+    if (part === 'search') { t('no page errors', !errs.length, errs); await b.close(); srv.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0); }
   }
   if (!live && part !== 'panels') {
     const did = async (n, want) => { for (let i = 0; i < 50 && last() !== JSON.stringify(want); i++) await p.waitForTimeout(20); await p.waitForTimeout(30); t(n, last() === JSON.stringify(want), sent.at(-1)); };

@@ -517,3 +517,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 ("box to text", "Vox2Text" = Vox to Txt; "WhisperFlow" = Wispr Flow.app. Plan: claude-code/briefs/2026-12-22-vox-dashboard-retranscribe-speed-strategy.md)
 
 - **Status:** V1 done: v88, a click on VOX opens the dashboard in tabs (TAKEOVER v88); then V2 Retranscribe, V3 speed measured against Wispr Flow.
+
+> Please upgrade My Vox2Text to have a search field for settings so I can find quickly the settings.
+
+- **Status:** v91: "Find a setting" at the top of the dashboard and of the All settings window (TAKEOVER v91).

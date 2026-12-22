@@ -1478,6 +1478,7 @@ if CommandLine.arguments.contains("--selftest") {
         t("history: nothing pending is left", History.recover() == 0)
         try? FileManager.default.removeItem(at: hdir)
     }
+    for (name, ok) in SettingsFind.selfTests() { t("settings search: " + name, ok) }       // v91
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
     // v83: the window's pure parts (no window is made here) and the History undo (an entry switched off stops correcting)

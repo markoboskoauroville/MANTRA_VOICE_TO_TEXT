@@ -54,6 +54,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     let suggestPermissions = NSButton(title: "PERMISSIONS", target: nil, action: nil)
     var permTimer: Timer?
     let tabs = NSTabView()
+    let finder = FindPane()                    // v91: find a setting by typing
     // v12 (Marko, 8.11.2026: "remove from drop down menus options. It must be very simple"): the models are round buttons,
     // every choice in sight, one click
     var langRadios: [String: NSButton] = [:]
@@ -112,6 +113,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         hotkeyHR.addItems(withTitles: HotKey.keys.map(\.0))
         hotkeyHR.selectItem(withTitle: HotKey.chosenHR)
         hotkeyHR.target = self; hotkeyHR.action = #selector(hotkeyChanged)
+        hotkey.setAccessibilityIdentifier("hotkeyEN"); hotkeyHR.setAccessibilityIdentifier("hotkeyHR")
 
 
         modelButton.target = self; modelButton.action = #selector(modelPressed)
@@ -208,6 +210,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         extra.font = .systemFont(ofSize: 12)
         extra.string = Prefs.extra
         extra.delegate = self
+        extra.setAccessibilityIdentifier("additions")
         extra.autoresizingMask = [.width]
         scroll.documentView = extra
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -222,6 +225,8 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         device.target = self; device.action = #selector(deviceChanged)
         autoHide.state = Prefs.autoHide ? .on : .off
         autoHide.target = self; autoHide.action = #selector(autoHideChanged)
+        autoHide.setAccessibilityIdentifier("autoHide")
+        startLevel.setAccessibilityIdentifier("startLevel"); stopLevel.setAccessibilityIdentifier("stopLevel")
         fillDevices()
         for (sl, pct, sel) in [(startLevel, startPct, #selector(startLevelChanged)), (stopLevel, stopPct, #selector(stopLevelChanged))] {
             sl.target = self; sl.action = sel; sl.isContinuous = true
@@ -362,7 +367,9 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
                                  label("Route", bold: true), frankfurtTick, frankfurtNote]
         // v72: the same lines in the Sound tab, with what they do
         let systemNote = para("The microphone and the speaker of the whole Mac, as in System Settings, Sound: every app that follows the system (Vox, Talk Mode, the Voice Engine, Speechify, browsers) changes with them. Click a name to choose; virtual loops (BlackHole, NDI, Zoom, Iriun) are listed apart and asked again. UNDO goes back to the device before. Ableton Live keeps its own devices.")
-        var soundTab: [NSView] = [label("Microphone and speaker of the whole Mac", bold: true), SystemAudioView(fontSize: 14), systemNote,
+        let systemAudio = SystemAudioView(fontSize: 14)
+        systemAudio.setAccessibilityIdentifier("systemAudio")
+        var soundTab: [NSView] = [label("Microphone and speaker of the whole Mac", bold: true), systemAudio, systemNote,
                                   label("While listening", bold: true), duckTick]
         soundTab.append(contentsOf: soundRows)
         let testTab: [NSView] = [label("Benchmark", bold: true), row([benchButton, benchNote]),
@@ -406,10 +413,18 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         let name = NSTextField(labelWithString: "Vox to Txt (Mantra)")
         name.font = .systemFont(ofSize: 13, weight: .bold)
         offNote.font = .systemFont(ofSize: 11); offNote.textColor = Ink.amber
-        for v in [x, on, topWord!, name, offNote] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(v) }
+        // v91: the search field in the first row, its results where the tabs are
+        box.onFind = { [weak self] in self?.finder.focus() }
+        finder.onSearch = { [weak self] on in self?.tabs.isHidden = on }
+        finder.onGo = { [weak self] h in self?.goTo(h) }
+        for v in [x, on, topWord!, name, offNote, finder.field, finder.results] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(v) }
         NSLayoutConstraint.activate([
             on.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 16), on.centerYAnchor.constraint(equalTo: x.centerYAnchor),
-            offNote.leadingAnchor.constraint(equalTo: off.trailingAnchor, constant: 12), offNote.centerYAnchor.constraint(equalTo: x.centerYAnchor),
+            finder.field.leadingAnchor.constraint(equalTo: off.trailingAnchor, constant: 12), finder.field.centerYAnchor.constraint(equalTo: x.centerYAnchor),
+            finder.field.widthAnchor.constraint(equalToConstant: 220),
+            finder.results.leadingAnchor.constraint(equalTo: tabs.leadingAnchor), finder.results.trailingAnchor.constraint(equalTo: tabs.trailingAnchor),
+            finder.results.topAnchor.constraint(equalTo: tabs.topAnchor), finder.results.bottomAnchor.constraint(equalTo: tabs.bottomAnchor),
+            offNote.leadingAnchor.constraint(equalTo: finder.field.trailingAnchor, constant: 12), offNote.centerYAnchor.constraint(equalTo: x.centerYAnchor),
             name.centerXAnchor.constraint(equalTo: box.centerXAnchor), name.centerYAnchor.constraint(equalTo: x.centerYAnchor),
             topWord.trailingAnchor.constraint(equalTo: x.leadingAnchor, constant: -10), topWord.centerYAnchor.constraint(equalTo: x.centerYAnchor),
             x.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -6), x.topAnchor.constraint(equalTo: box.topAnchor, constant: 2),

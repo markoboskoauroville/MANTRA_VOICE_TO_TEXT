@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- v89: the Retranscribe tab (Retake.swift): GET /api/takes, /api/take, /api/take/audio; data-take = an action on the chosen take.
+<!-- v91: the search field (search.js: the list of settings and the filter): the rows it finds, of every tab, shown in place.
+     v89: the Retranscribe tab (Retake.swift): GET /api/takes, /api/take, /api/take/audio; data-take = an action on the chosen take.
      v88 (Marko, 22.12.2026: "when I click on it, I want to have a dashboard to control it ... web page is opening up complete,
      and then it's organized in tabs"): the settings page of v87 and the menu-bar panel of v85 in one page, served by the app on
      127.0.0.1:8865/dashboard (SettingsPage.swift). Look: the COPPER kit (mantra.css). Panels: MANTRA_MANIFEST modules/ui/panels,
@@ -18,6 +19,14 @@
   #tabs{flex-wrap:wrap;gap:6px 0;font-size:12px;margin-bottom:16px}#tabs .mp-link{letter-spacing:.14em}#tabs a:focus-visible{outline:1px solid var(--ac);outline-offset:4px;border-radius:4px}
   .tools{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}.tools>:first-child{flex:1}
   [hidden]{display:none!important}
+  /* the search: every tab's panels in one column, only the rows found; a folded or hidden panel is open meanwhile */
+  .find{position:relative;flex:0 1 280px;min-width:120px}#find{width:100%;height:30px;padding:0 30px 0 13px;font-size:13px}
+  #findX{position:absolute;right:3px;top:3px;width:24px;height:24px;border:0;border-radius:50%;background:none;color:var(--mu);font:15px/1 var(--sans);cursor:pointer}#findX:hover{color:var(--ac2)}
+  .sf-no,.sf .tools,.sf .hint:not(#ver):not(.sf-yes){display:none!important}.sf .cols{grid-template-columns:minmax(0,640px);gap:0;justify-content:center}.sf [data-panel-col]{min-height:0}
+  .sf .pn-hidden:not(.sf-no){display:block!important}.sf .pn-folded>.pn-bd{display:block}
+  .sf .row.sf-first{border-top:0}.sf #tabs .here{color:inherit;border-color:transparent}
+  #findOut{max-width:640px;margin:0 auto 12px;color:var(--mu)}#findWin{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  ::highlight(found){background-color:#e9853b;color:#1b140d}
   .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
   @media(max-width:680px){.cols{grid-template-columns:1fr;gap:0}}
   .row{display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 0;border-top:1px solid #2f2820}
@@ -70,8 +79,9 @@
   #msg:empty{display:none}
 </style></head>
 <body class="mp">
-<header><span class="mp-eyebrow">Vox to Txt</span><span id="state" role="status">loading</span></header>
+<header><span class="mp-eyebrow">Vox to Txt</span><span class="find"><input id="find" class="mp-input" type="text" placeholder="Find a setting" aria-label="Find a setting" title="Command F" autocomplete="off" spellcheck="false"><button id="findX" type="button" aria-label="Clear the search" hidden>×</button></span><span id="state" role="status">loading</span></header>
 <nav id="tabs" class="mp-links" aria-label="Sections"></nav>
+<div id="findOut" role="status" hidden><div id="findNone">No setting found</div><div id="findWin"></div></div>
 <main data-tab="dictate" hidden>
 <div class="cols">
  <div data-panel-col="left">
@@ -219,7 +229,7 @@
 </main>
 <div class="foot">© 2026 Mantra Productions</div>
 <div id="msg" role="alert"></div>
-<script src="/settings/panels.js"></script>
+<script src="/settings/panels.js"></script><script src="/settings/search.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), all = s => [...document.querySelectorAll(s)];
@@ -249,7 +259,45 @@ function showTab() {
   if (name !== "retranscribe") au.pause(); else { takesAt = ""; if (stamp) drawLive(live); }
   for (const a of $("tabs").querySelectorAll("a")) { const on = a.hash === "#" + name; a.classList.toggle("here", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }
 }
-addEventListener("hashchange", () => { all("textarea").forEach(save); showTab(); });
+addEventListener("hashchange", () => { all("textarea").forEach(save); $("find").value = ""; search(); });
+
+// FIND A SETTING: the controls themselves are shown, so what is found is changed right there. The tab stays the address.
+const spots = SettingsSearch.list.filter(e => e.at).map(e => { const c = document.querySelector("[data-tab=" + e.tab + "] " + e.at); return {id: e.id, row: c.closest(".row") || c, panel: c.closest("[data-panel]")}; });
+const rows = new Set(all("[data-panel] .row, .bs>.b, #pr")), found = window.Highlight && CSS.highlights ? new Highlight() : null;
+if (found) CSS.highlights.set("found", found);
+let searching = false;
+function search() {
+  const q = $("find").value, on = SettingsSearch.words(q).length > 0, hits = SettingsSearch.find(q), ids = new Set(hits.map(e => e.id));
+  $("findX").hidden = !q; if (found) found.clear();
+  if (on && !searching) for (const n in P) P[n].max(null);
+  if (on) au.pause();
+  searching = on; document.body.classList.toggle("sf", on);
+  const show = new Set(), open = new Set();
+  for (const x of spots) if (ids.has(x.id)) { show.add(x.row); open.add(x.panel); }
+  for (const x of rows) x.classList.toggle("sf-no", on && !show.has(x));
+  for (const x of all("[data-panel]")) {
+    x.classList.toggle("sf-no", on && !open.has(x));
+    const first = on && x.querySelector(".row:not(.sf-no)");
+    for (const y of x.querySelectorAll(".row")) y.classList.toggle("sf-first", y === first);      // no line above the first one shown
+  }
+  const away = hits.filter(e => !e.at);
+  $("findOut").hidden = !on || (hits.length > 0 && !away.length); $("findNone").hidden = hits.length > 0; $("findWin").hidden = !away.length;
+  $("findWin").replaceChildren("In the window All settings:", ...away.map(e => { const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.textContent = e.label; b.title = e.help; b.onclick = () => post("open", {what: "window", find: e.label}); return b; }));
+  if (!on) return showTab();
+  for (const t of tabs) t.hidden = ![...open].some(p => t.contains(p));
+  if (found) for (const p of open) for (const box of [p.querySelector(".pn-t"), ...[...show].filter(x => p.contains(x))]) {
+    const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, n => n.parentElement.closest("select,textarea") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+    while (w.nextNode()) for (const [a, b] of SettingsSearch.marks(w.currentNode.data, q)) { const g = new Range(); g.setStart(w.currentNode, a); g.setEnd(w.currentNode, b); found.add(g); }
+  }
+}
+function clearFind() { $("find").value = ""; search(); }
+$("find").oninput = search;
+$("findX").onclick = () => { clearFind(); $("find").focus(); };
+$("tabs").addEventListener("click", () => { if (searching) clearFind(); });
+addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); $("find").focus(); $("find").select(); }
+  else if (e.key === "Escape" && searching) { e.preventDefault(); clearFind(); }
+});
 
 for (const s of all("[data-seg]")) for (const x of s.dataset.seg.split(",")) {
   const [v, t] = x.split(":"), b = document.createElement("button");

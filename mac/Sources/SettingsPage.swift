@@ -21,7 +21,7 @@ enum SettingsPage {
         "set": "{\"key\", \"value\"}: change one setting (keys: GET /api)",
         "do": "{\"action\", \"value\"?}: an action of the menu-bar panel (the list: GET /debug)",
         "play": "{\"which\": \"start\"|\"stop\"}: hear the start or the stop sound",
-        "open": "{\"what\": \"page\"|\"history\"|\"dictionary\"|\"window\"|\"update\"}",
+        "open": "{\"what\": \"page\"|\"history\"|\"dictionary\"|\"window\"|\"update\", \"find\"?: what to look for in the window}",
         "layout": "?page=vox-dashboard-<tab>, the panels' places as JSON; {} forgets them"]
 
     // MARK: files
@@ -30,6 +30,7 @@ enum SettingsPage {
         "/dashboard": ("index.html", "text/html; charset=utf-8"),
         "/settings": ("index.html", "text/html; charset=utf-8"),
         "/settings/panels.js": ("panels.js", "text/javascript; charset=utf-8"),
+        "/settings/search.js": ("search.js", "text/javascript; charset=utf-8"),       // v91
         "/settings/panels.css": ("panels.css", "text/css; charset=utf-8"),
         "/settings/mantra.css": ("mantra.css", "text/css; charset=utf-8")]
 
@@ -256,7 +257,9 @@ enum SettingsPage {
                 case "page": SettingsWeb.shared.show()
                 case "history": menuBar.history()
                 case "dictionary": menuBar.dictionary()
-                case "window": stripe.openSettingsTab()
+                case "window":
+                    stripe.openSettingsTab()
+                    if let q = b["find"] as? String { stripe.settings?.finder.show(String(q.prefix(80))) }       // v91: what was looked for
                 case "update": Updater.checkAtStart(delay: 0, manual: true)
                 default: return "what is page, history, dictionary, window or update"
                 }

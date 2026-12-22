@@ -38,7 +38,7 @@ swiftc -O -swift-version 5 -target arm64-apple-macos14.0 Sources/*.swift \
   "$B/src/libwhisper.a" "$B/ggml/src/libggml.a" "$B/ggml/src/libggml-base.a" "$B/ggml/src/libggml-cpu.a" \
   "$B/ggml/src/ggml-metal/libggml-metal.a" "$B/ggml/src/ggml-blas/libggml-blas.a" -lc++ \
   -framework AppKit -framework AVFoundation -framework Carbon -framework Speech -framework Metal -framework MetalKit \
-  -framework Foundation -framework Accelerate -framework WebKit \
+  -framework Foundation -framework Accelerate -framework WebKit -framework JavaScriptCore \
   -o "$APP/Contents/MacOS/$NAME"
 sed "s/__VERSION__/$V/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 swift Tools/make_icon.swift build/AppIcon.iconset "$V"
