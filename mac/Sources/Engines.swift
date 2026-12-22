@@ -8,7 +8,7 @@
 // does each is a choice on the stripe, remembered.
 import Foundation
 
-let appVersion = 96
+let appVersion = 97
 let VERSION = appVersion              // the Updater kit reads these two
 let APP_NAME = "Vox to Txt (Mantra)"
 
@@ -505,7 +505,6 @@ enum Assembly {
             switch r {
             case .success: note.lang = "en"; return r
             case .failure(let e):
-                if Chain.isNetwork(e.message) { return r }     // the line, not the endpoint: Chain waits and tries again
                 appendLog("assemblyai: the one-request way failed (\(e.message)), upload and job instead")
             }
         }

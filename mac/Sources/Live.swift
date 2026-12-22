@@ -33,12 +33,19 @@ enum Live {
     }
     static func text(_ d: Data) -> String? { (json(d)["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// a whole English recording in one request, over the keys as every engine
+    /// a whole English recording in one request, ONE try with the key in use and little patience: twice in the tests of v96 this
+    /// door stood still for 30 s and then said 504. Whatever goes wrong, the upload and job (over all keys) takes the recording.
     static func whole(_ wav: Data) -> Result<String, EngineError> {
-        Ring.run(.assemblyai) { key -> Ring.Outcome<String> in
-            var r = request(base, key: key)
-            r.httpBody = head(["language_codes": ["en"]], mime: "audio/wav") + wav + tail
-            return .from(call(r, timeout: 40), text)
+        guard let k = Ring.order(.assemblyai).first else { return .failure(EngineError("no key")) }
+        if UserDefaults.standard.integer(forKey: "testDropKeys") > 0 { return .failure(EngineError("connection lost (test)")) }
+        var r = request(base, key: k.key)
+        r.httpBody = head(["language_codes": ["en"]], mime: "audio/wav") + wav + tail
+        switch Ring.Outcome<String>.from(call(r, timeout: 6 + Double(wav.count) / 32000 / 15), text) {
+        case .ok(let t): Ring.mark(.assemblyai, k, .ok, "worked", current: true); return .success(t)
+        case .fail(let f):
+            let v = Classify.verdict(f)
+            if [.dead, .noCredit, .cool].contains(v) { Ring.mark(.assemblyai, k, v, f.short, rest: v == .cool ? Classify.rest(f) : nil) }
+            return .failure(EngineError(f.short))
         }
     }
 }
@@ -158,9 +165,10 @@ final class LiveRequest {
 
     /// the words, or why not; a key that was refused is put to rest as in the ring, so the next request takes the next one
     func wait() -> Result<String, EngineError> {
-        guard answered.wait(timeout: .now() + Live.patience) == .success, let a = answer else {
+        let patience = queue.sync { up } == 0 ? 1 : Live.patience        // the line never opened: straight to the disk copy
+        guard answered.wait(timeout: .now() + patience) == .success, let a = answer else {
             defer { cancel() }
-            return .failure(EngineError(String(format: "no answer in %.0f s, %d KB sent, line %@", Live.patience, up / 1000, "\(line.state)")))
+            return .failure(EngineError(String(format: "no answer in %.0f s, %d KB sent, line %@", patience, up / 1000, "\(line.state)")))
         }
         if UserDefaults.standard.integer(forKey: "testDropKeys") > 0 { return .failure(EngineError("connection lost (test)")) }
         switch a {
