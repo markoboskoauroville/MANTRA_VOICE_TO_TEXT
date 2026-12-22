@@ -1,3 +1,9 @@
+**v99, 22.12.2026: CHIRP 3 WHILE HE TALKS. PUSHED, NOT BUILT (run 51130519029: no Mac runner, twice), NEVER COMPILED. v98 is installed.**
+- Chunker mode `sentences` (Chirp, en and hr): a cut at each pause of 0.4 s once a piece is 3 s long, pieces sent side by side. Switch "Chirp 3 while you talk" (`chirpWhileTalking`, /api/set `chirp_talking`), on. AUTO as before.
+- `Chirp.race`: a request without an answer after 2 s + 0.15 s per second of voice is asked again on another connection.
+- Bench (python, not this app): 20 s clips 0.81 and 0.88 s after release, 60 s clips 1.04 and 1.10 s; claude-code docs/CS2_RESULTS.md. Only the page tests have run on this code.
+- Next: `gh run rerun 51130519029`; `--selftest`; claude-code docs/cs2/app.py; install when idle.
+
 **v98, 22.12.2026: CHIRP 3 IN EUROPE, READY AT KEY DOWN. BUILT (run 51112950913), INSTALLED, running.**
 - Region is a setting: `chirpRegion` eu (default) or us; dashboard, Engines, "Chirp 3 region"; /api/set `chirp_region`. Address in `Chirp.address`.
 - `Chirp.warm()` at key down: token (renewed under 10 min left) and connection, no audio sent. Log: `chirp: ready (eu), token .. ms, line .. ms`.
