@@ -8,7 +8,7 @@
 // does each is a choice on the stripe, remembered.
 import Foundation
 
-let appVersion = 92
+let appVersion = 93
 let VERSION = appVersion              // the Updater kit reads these two
 let APP_NAME = "Vox to Txt (Mantra)"
 
@@ -58,7 +58,6 @@ enum Slot {
         if e != .off { UserDefaults.standard.set(e.rawValue, forKey: "styleLastOn") }
     }
     static func stylingOn(_ lang: String) -> Bool { UserDefaults.standard.object(forKey: key("styleButtonOn", lang)) as? Bool ?? true }
-    static func setStylingOn(_ on: Bool, _ lang: String) { UserDefaults.standard.set(on, forKey: key("styleButtonOn", lang)) }
     /// once: the global choices become the three slots; Croatian's correction off unless the old Croatian tick was on (it is the HR slot now);
     /// AUTO gets its own engine, seeded from the Croatian one
     static func migrate() {

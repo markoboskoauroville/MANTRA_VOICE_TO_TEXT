@@ -39,6 +39,19 @@ enum Retake {
         finish(id, there != nil, there != nil ? what : "that dictation is no longer in History")
     }
 
+    // MARK: what "transcribe again" starts with (v93)
+
+    // Marko, 22.12.2026: "Transcription engine is a master and it should be selected by default when I go to retranscribe ... I miss
+    // the language and then I just switch the language and I use the same model". The engine (its id names the model too) is
+    // Slot.engine of the language chosen, only read here; the language is the other one. The dashboard and the old window both ask here.
+    static func otherLang(_ was: String, picked: String? = UserDefaults.standard.string(forKey: "retakeLang")) -> String {
+        switch was {
+        case "en": return "hr"
+        case "hr": return "en"
+        default: return picked == "en" ? "en" : "hr"           // AUTO: the last one he picked
+        }
+    }
+
     // MARK: the actions (nil = done or started; else why not)
 
     /// "take_again" with "<id> <engine> <en|hr|auto>", "take_undo" with "<id>", "take_test" with a path, the others "<id> <version, from 0>"
@@ -86,6 +99,7 @@ enum Retake {
         guard History.hasAudio(id) else { return "that dictation has no audio any more (audio is kept one day)" }
         // Hear keeps the language and the engine of the last take in one place: never beside a dictation
         if stripe.recorder.recording || stripe.busy { return "finish the dictation first" }
+        UserDefaults.standard.set(lang, forKey: "retakeLang")
         begin(id, "transcribing again with \(s.short) \(lang.uppercased())")
         DispatchQueue.global(qos: .userInitiated).async {
             let r = hear(HearEngine(id: engine, lang: lang), History.audio(id))
@@ -220,7 +234,7 @@ enum Retake {
         }
         let first = e.versions[0], s = sound(id)
         var o: [String: Any] = ["id": id, "time": tf.string(from: first.at), "lang": first.lang, "versions": vs, "kept": e.keptIndex]
-        o["engine"] = Catalog.all.filter { first.hear.hasPrefix($0.short) }.max { $0.short.count < $1.short.count }?.id ?? ""
+        o["again_lang"] = otherLang(e.latest.lang)
         o["undo"] = e.steps?.last?.what ?? ""
         o["seconds"] = s?.seconds ?? 0; o["noisy"] = s?.noisy ?? false
         if let s { o["room_db"] = Int(s.room); o["voice_db"] = Int(s.voice) }
@@ -250,6 +264,9 @@ enum Retake {
         let old = Data("{\"id\":\"x\",\"versions\":[{\"at\":\"2026-12-22T09:00:00Z\",\"hear\":\"h\",\"style\":\"s\",\"lang\":\"en\",\"heard\":\"a\",\"text\":\"a\"}]}".utf8)
         out.append(("an entry of v88 is read", (try? History.coder().1.decode(Entry.self, from: old))?.latest.text == "a"))
         out.append(("only a take's own name is a name", History.valid("20261222-100000-ABCD") && !History.valid("../20261222-100000-ABCD") && !History.valid("20261222-100000-ABCD/..") && !History.valid("")))
+        out.append(("again: English opens with Croatian, Croatian with English", otherLang("en", picked: "en") == "hr" && otherLang("hr", picked: "hr") == "en"))
+        out.append(("again: AUTO opens with the last one picked, else Croatian", otherLang("auto", picked: "en") == "en" && otherLang("auto", picked: "hr") == "hr" && otherLang("auto", picked: nil) == "hr"))
+        out += HistoryPane.selfTests()
         // half a second of voice, half a second of pause, in a quiet and in a loud room
         func room(_ level: Float) -> [Float] {
             var out: [Float] = []

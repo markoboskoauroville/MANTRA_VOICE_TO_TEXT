@@ -239,8 +239,7 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     // v48: the check box comes AFTER its model's pop-up and has no word of its own (the row's label names it)
     let useCorrection = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     let useStyling = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    var onChange: () -> Void = {}              // v48: a choice made here is the global one: the menu bar, pill and Settings follow
-    private var painting = false
+    private var paintedFor = ""                // v93: a choice made here is for one run; the settings are only read
     let retranscribe = NSButton(title: "Re-transcribe", target: nil, action: nil)
     // v83: the dictionary's changes in the take shown: undo one (turns its entry off), or add the selected words to the dictionary
     let dictMenu = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -306,9 +305,6 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         for l in HearEngine.langs { hearLang.addItem(withTitle: l == "auto" ? "AUTO" : l.uppercased()); hearLang.lastItem?.representedObject = l }
         hearLang.target = self; hearLang.action = #selector(langChanged)
         hearLang.toolTip = "The language for the new version"
-        hear.target = self; hear.action = #selector(engineChanged)
-        style.target = self; style.action = #selector(correctionModelChanged)
-        styling.target = self; styling.action = #selector(stylingModelChanged)
         // v46 (Marko, 17.11.2026: "I can change the model ... change the language ... change the auto-correction model ... but
         // there is no model for styling. And I need checkmarks to re-transcribe with styling or correction."): a labelled table,
         // engine, language, correction model, styling model, and the two checkmarks that decide what the new version gets
@@ -319,8 +315,6 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         styling.toolTip = "The Claude model that styles the text (repetitions, filler words, order)"
         useCorrection.toolTip = "Correct the new version with the correction model"
         useStyling.toolTip = "Style the new version with the styling model"
-        useCorrection.target = self; useCorrection.action = #selector(correctionToggled)
-        useStyling.target = self; useStyling.action = #selector(stylingToggled)
         useCorrection.setAccessibilityLabel("Correction"); useCorrection.setAccessibilityIdentifier("history-correction")
         useStyling.setAccessibilityLabel("Styling"); useStyling.setAccessibilityIdentifier("history-styling")
         hear.setAccessibilityIdentifier("history-engine"); hearLang.setAccessibilityIdentifier("history-language")
@@ -354,8 +348,8 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         let pair = NSStackView(views: [copy, typeAgain])
         pair.orientation = .horizontal; pair.distribution = .fillEqually; pair.spacing = 8
         let grid = NSGridView(views: [
-            [label("Engine"), hear, NSGridCell.emptyContentView],
             [label("Language"), hearLang, NSGridCell.emptyContentView],
+            [label("Engine"), hear, NSGridCell.emptyContentView],
             [label("Correction"), style, useCorrection],
             [label("Styling"), styling, useStyling],
             [NSGridCell.emptyContentView, retranscribe, NSGridCell.emptyContentView],
@@ -416,7 +410,7 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         ])
     }
 
-    /// the language whose slot the controls show and change (History's LANGUAGE)
+    /// the language whose slot the controls show (History's LANGUAGE)
     var slotLang: String { hearLang.selectedItem?.representedObject as? String ?? "auto" }
 
     // the engines with their accuracy in the language chosen, and a note for the ones that cannot run now
@@ -433,7 +427,6 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
     /// v48: the four controls show the GLOBAL slot of the language chosen here (engine_<lang>, style_<lang>, styleButtonOn_<lang>,
     /// the styling model): the same values the menu bar menu, the pill and Settings show for that language
     func paintSlot() {
-        painting = true; defer { painting = false }
         let l = slotLang
         fillEngines()
         let id = Slot.engine(l)
@@ -446,35 +439,28 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         useStyling.state = Slot.stylingOn(l) ? .on : .off
     }
     @objc func langChanged() { paintSlot() }
-    @objc func engineChanged() {
-        guard !painting, let id = hear.selectedItem?.representedObject as? String, Catalog.byId(id) != nil else { return }
-        Slot.setEngine(id, slotLang)
-        appendLog("history: engine \(id) for \(slotLang) (global)")
-        onChange()
+    /// v93: the settings behind the controls; when one changes, or another take is shown, the controls start again from them.
+    /// Anything else (a new take in the list) leaves a choice made for one run alone.
+    private var masters: String {
+        HearEngine.langs.map { "\(Slot.engine($0)) \(Slot.correction($0).rawValue) \(Slot.stylingOn($0))" }.joined(separator: "|") + "|\(Slot.lastCorrection.rawValue) \(StyleButtonEngine.current.rawValue)"
     }
-    private func picked(_ p: NSPopUpButton) -> StyleEngine { StyleEngine(rawValue: p.selectedItem?.representedObject as? String ?? "") ?? .haiku }
-    @objc func correctionToggled() {
-        Slot.setCorrection(useCorrection.state == .on ? picked(style) : .off, slotLang)
-        appendLog("history: correction \(Slot.correction(slotLang).title) for \(slotLang) (global)")
-        onChange()
-    }
-    @objc func correctionModelChanged() {
-        guard !painting else { return }
-        if useCorrection.state == .on { Slot.setCorrection(picked(style), slotLang) }
-        else { UserDefaults.standard.set(picked(style).rawValue, forKey: "styleLastOn") }       // the model the switch turns on next
-        appendLog("history: correction model \(picked(style).title) for \(slotLang) (global)")
-        onChange()
-    }
-    @objc func stylingToggled() {
-        Slot.setStylingOn(useStyling.state == .on, slotLang)
-        appendLog("history: styling \(useStyling.state == .on ? "on" : "off") for \(slotLang) (global)")
-        onChange()
-    }
-    @objc func stylingModelChanged() {
-        guard !painting else { return }
-        StyleButtonEngine.current = picked(styling)
-        appendLog("history: styling model \(StyleButtonEngine.current.title) (global)")
-        onChange()
+
+    static func selfTests() -> [(String, Bool)] {
+        _ = NSApplication.shared
+        let h = HistoryPane(typeText: { _ in }, stepAside: {}), before = h.masters
+        var follows = true
+        for l in HearEngine.langs {
+            guard let i = h.hearLang.itemArray.firstIndex(where: { $0.representedObject as? String == l }) else { return [("again: the old window has \(l)", false)] }
+            h.hearLang.selectItem(at: i); h.hearLang.sendAction(h.hearLang.action, to: h.hearLang.target)
+            follows = follows && h.hear.selectedItem?.representedObject as? String == Slot.engine(l)
+            for p in [h.hear, h.style, h.styling] {
+                p.selectItem(at: (p.indexOfSelectedItem + 1) % p.numberOfItems)
+                p.sendAction(p.action, to: p.target)
+            }
+            for b in [h.useCorrection, h.useStyling] { b.state = b.state == .on ? .off : .on; b.sendAction(b.action, to: b.target) }
+        }
+        return [("again: the old window shows the engine set for each language", follows),
+                ("again: a choice in the old window changes no setting", h.masters == before)]
     }
 
     func reload() {
@@ -555,8 +541,11 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         paintDictMenu()
         retranscribe.isEnabled = History.hasAudio(e.id)
         status.stringValue = History.hasAudio(e.id) ? "The audio is kept until \(f.string(from: e.versions.first!.at.addingTimeInterval(History.audioDays)))." : "The audio is gone (kept one day); the words stay."
-        // v48: the take's language picks the slot; the controls then show that language's GLOBAL choices
-        let sl = ["en", "hr", "auto"].contains(e.latest.lang) ? e.latest.lang : "auto"
+        // v93: the language is the other one than the take's (that was the mistake), the rest is what is set for that language
+        let key = "\(e.id) \(e.versions.count) \(masters)"
+        guard key != paintedFor else { return }
+        paintedFor = key
+        let sl = Retake.otherLang(e.latest.lang)
         if let i = hearLang.itemArray.firstIndex(where: { $0.representedObject as? String == sl }) { hearLang.selectItem(at: i) }
         paintSlot()
     }

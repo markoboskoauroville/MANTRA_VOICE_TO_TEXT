@@ -71,6 +71,7 @@
   .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>div{min-width:0}.two select{width:100%}
   .words{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;line-height:1.5;margin-top:8px;padding:10px 12px;min-height:96px;max-height:340px;overflow-y:auto;border:1px solid #2f2820;border-radius:8px;user-select:text;-webkit-user-select:text}
   .words.none{color:var(--mu)}.ch{border-radius:3px;padding:0 2px;background:#e9853b2e;color:var(--ac2)}#oldT .ch{background:#ff6f5b1f;color:var(--er)}
+  .seg.big{flex:1}.seg.big button{flex:1;font-size:15px;padding:12px 8px}
   #play{min-width:66px}.pct.long{width:84px}.go{height:32px;padding:0 16px;font-size:13px}.go[disabled]{opacity:.45;cursor:default}
   .bs.split{justify-content:space-between}.bs.split>div{display:flex;flex-wrap:wrap;gap:8px}
   @media(max-width:680px){.cols.side,.two{grid-template-columns:1fr}}
@@ -119,9 +120,9 @@
  </div>
  <div data-panel-col="right">
   <section data-panel="again" data-title="Transcribe again">
-   <div class="row"><button class="b" id="play">Play</button><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Place in the recording"><span class="pct long" id="where"></span></div>
+   <div class="row"><span class="seg big" id="al" role="group" aria-label="Language"></span><button class="mp-btn go" data-take="take_again">Transcribe again</button></div>
    <div class="row"><label class="k" for="ae">Engine</label><select id="ae" class="w"></select></div>
-   <div class="row"><span class="l k">Language</span><span class="seg" id="al"></span><span class="l"></span><button class="mp-btn go" data-take="take_again">Transcribe again</button></div>
+   <div class="row"><button class="b" id="play">Play</button><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Place in the recording"><span class="pct long" id="where"></span></div>
   </section>
   <section data-panel="compare" data-title="Old and new">
    <div class="two">
@@ -235,7 +236,7 @@
 const $ = id => document.getElementById(id), all = s => [...document.querySelectorAll(s)];
 const au = new Audio();                                   // the recording being played
 let takesAt = "", takeSeq = 0, takeList = [], takeId = null, take = null, takeLang = "en", takeEngine = null, oldN = 0, newN = null, base = null, auId = null;
-let stamp = null, pending = 0, seq = 0, msgT, live = {}, options = {};
+let stamp = null, pending = 0, seq = 0, msgT, live = {}, options = {}, settings = {};
 
 // the tabs: each with its own panels module instance, so a panel can never be dropped into a tab that is not on the screen
 const tabs = all("[data-tab]"), P = {};
@@ -347,7 +348,7 @@ async function load(force) {
   } catch (e) { $("state").textContent = "not running"; $("state").className = "off"; }
 }
 function draw(s) {
-  options = s.options || {};
+  options = s.options || {}; settings = s.settings;
   drawLive(s.live || {});
   for (const e of all("[data-k]")) {
     const v = s.settings[e.dataset.k], here = document.activeElement === e;
@@ -424,9 +425,9 @@ function drawLive(l) {
 }
 
 // RETRANSCRIBE: the chosen take, its versions (n from 0; the first is the dictation), two of them side by side
-for (const [v, t] of [["en", "EN"], ["hr", "HR"], ["auto", "AUTO"]]) {
+for (const [v, t] of [["en", "English"], ["hr", "Croatian"], ["auto", "Auto"]]) {
   const b = document.createElement("button"); b.type = "button"; b.dataset.v = v; b.textContent = t;
-  b.onclick = () => { takeLang = v; drawTake(); }; $("al").append(b);
+  b.onclick = () => { takeLang = v; takeEngine = null; drawTake(); }; $("al").append(b);
 }
 $("ae").onchange = () => { takeEngine = $("ae").value; };
 $("oldV").onchange = () => { oldN = Number($("oldV").value); drawTake(); };
@@ -449,8 +450,8 @@ async function loadTakes() {
     const last = d ? d.versions.length - 1 : 0;
     if (!d || !take || take.id !== d.id) {
       au.pause(); au.removeAttribute("src"); auId = null; $("seek").value = 0;
-      takeLang = d ? d.lang : "en"; takeEngine = null; newN = last > 0 ? last : null; oldN = d && d.kept !== last ? d.kept : 0;
-    } else if (d.versions.length > take.versions.length) { newN = last; oldN = base ?? d.kept; }
+      takeLang = d ? d.again_lang : "en"; takeEngine = null; newN = last > 0 ? last : null; oldN = d && d.kept !== last ? d.kept : 0;
+    } else if (d.versions.length > take.versions.length) { newN = last; oldN = base ?? d.kept; takeEngine = null; }
     else if (d.versions.length < take.versions.length) { newN = last > 0 ? last : null; oldN = d.kept !== last ? d.kept : 0; }
     base = null; takeId = id; take = d; takeList = l; drawTake();
   } catch (e) { if (mine === takeSeq) takesAt = ""; }      // asked again at the next beat
@@ -494,8 +495,7 @@ function drawTake() {
   takes("takes", takeList, "No recordings from the last day.", id => { takeId = id; loadTakes(); });
   const j = live.take || {}, V = take ? take.versions : [], old = V[oldN], neu = newN === null ? null : V[newN], work = V[workN()];
   const list = (options["engine_" + takeLang] || []).filter(x => x.v);
-  if (!takeEngine) takeEngine = (list.find(x => x.ok && !x.paid && x.v !== (take || {}).engine) || list[0] || {}).v || null;
-  fill($("ae"), list, takeEngine);
+  fill($("ae"), list, takeEngine || settings["engine_" + takeLang]);      // takeEngine: chosen for one run; else the engine set for the language
   for (const b of $("al").children) { const on = b.dataset.v === takeLang; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
   const names = V.map(v => ({v: String(v.n), t: v.title + (v.n === take.kept && V.length > 1 ? " (in use)" : "")}));
   fill($("oldV"), names.length ? names : [{v: "0", t: "No recording"}], String(oldN));

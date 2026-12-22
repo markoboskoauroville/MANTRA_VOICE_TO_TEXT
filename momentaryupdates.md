@@ -521,3 +521,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > Please upgrade My Vox2Text to have a search field for settings so I can find quickly the settings.
 
 - **Status:** v91: "Find a setting" at the top of the dashboard and of the All settings window; v92 removes two dead results (TAKEOVER v92).
+
+> Please, for Vox, synchronize my engines for transcription and retranscription. Transcription engine is a master and it should be selected by default when I go to retranscribe. And usually the mistake is why I'm retranscribing, because I miss the language and then I just switch the language and I use the same model for retranscription. Make this.
+
+- **Status:** v93: Retranscribe opens on the other language with the engine set for it (TAKEOVER v93).

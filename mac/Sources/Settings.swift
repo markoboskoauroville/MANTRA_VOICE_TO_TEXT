@@ -96,7 +96,6 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
             self?.paintChoices(); self?.onChange()
         }
         history = HistoryPane(typeText: typeText) { [weak self] in self?.window.orderOut(nil); NSApp.hide(nil) }
-        history.onChange = { [weak self] in self?.paintChoices(); self?.onChange() }     // v48: its choices are the global ones
 
         func label(_ s: String, bold: Bool = false) -> NSTextField {
             let l = NSTextField(labelWithString: s)

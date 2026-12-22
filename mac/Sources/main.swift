@@ -323,10 +323,10 @@ final class Stripe: NSObject {
             if let l = u["lang"] as? String, let i = s.history.hearLang.itemArray.firstIndex(where: { $0.representedObject as? String == l }) {
                 s.history.hearLang.selectItem(at: i); s.history.langChanged()
             }
-            // v49: History's own controls, operated as a click does (the control's action), for the "global" test
+            // v49: History's own controls, operated as a click does; since v93 they are for one run and write no setting
             let h = s.history!
             if let e = u["engine"] as? String, let i = h.hear.itemArray.firstIndex(where: { $0.representedObject as? String == e }) {
-                h.hear.selectItem(at: i); h.engineChanged()
+                h.hear.selectItem(at: i)
             }
             if let c = num("correction"), (h.useCorrection.state == .on) != (c != 0) { h.useCorrection.performClick(nil) }
             if let c = num("styling"), (h.useStyling.state == .on) != (c != 0) { h.useStyling.performClick(nil) }
