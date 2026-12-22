@@ -16,7 +16,7 @@ const modes = opt(['none', 'As spoken'], ['correct', 'Correct'], ['style', 'Styl
 const S = { app: 'x', version: 88, stamp: 'a', state: 'ready', route: 'direct', voice_label: 'Voice activation (start: "Listen", end: "Send")', voice_blocked: false, stats: { today: 12, words: 640, week: 71 },
   providers: [{ name: 'Groq', keys: 3, resting: 1 }, { name: 'Soniox', keys: 0, resting: 0 }],
   settings: { cut: true, corrections: true, suggestions: false, paste: true, click: true, autohide: true, duck: true, sounds: true, frankfurt: false, voice: false, language: 'en', engine_en: 'groq_v3', engine_hr: 'groq_v3', engine_auto: 'deepgram',
-    text_en: 'style_correct', text_hr: 'correct', text_auto: 'none', model_en: 'sonnet', model_hr: 'haiku', model_auto: 'off', style_button: 'opus', cut_seconds: 2, names: 'Example Name', additions: '', key_en: 'F1', key_hr: 'F2', suggest_model: '', mic: 'm1', speaker: 's1', start_volume: 100, stop_volume: 40 },
+    text_en: 'style_correct', text_hr: 'correct', text_auto: 'none', model_en: 'sonnet', model_hr: 'haiku', model_auto: 'off', style_button: 'opus', cut_seconds: 2, chirp_region: 'eu', names: 'Example Name', additions: '', key_en: 'F1', key_hr: 'F2', suggest_model: '', mic: 'm1', speaker: 's1', start_volume: 100, stop_volume: 40 },
   options: { engine_en: eng, engine_hr: eng, engine_auto: eng, text_en: modes, text_hr: modes, text_auto: modes, model_en: models, model_hr: models, model_auto: models, style_button: models.slice(1), key_en: opt(['F1', 'F1'], ['F2', 'F2', false], ['F3', 'F3']), key_hr: opt(['F1', 'F1', false], ['F2', 'F2'], ['F3', 'F3']),
     suggest_model: opt(['', 'None (dictionaries only)'], ['g', 'gemma-3-1b']), mic: opt(['m1', 'Example microphone with a long name 5th Gen'], ['m2', 'Second <b>mic</b>']), speaker: opt(['s1', 'Example speakers'], ['s2', 'Other']) } };
 S.live = { state: 'idle', elapsed: 0, lang: 'en', engine: { id: 'groq_v3', name: 'Groq large-v3' }, route: 'route: direct', hotkeys: 'F1 English · F2 Croatian', grammar: true, style: false, unlanded: true, blob: false, limit: 6000, chunks: 0,
@@ -165,6 +165,7 @@ const srv = http.createServer((q, r) => {
     await go('settings'); await act('blob', '#blob', 'blob'); await act('quit', '[data-do=quit]', 'quit');
     await go('dictate'); await p.click('[data-k=language] [data-v=hr]'); await did('language', ['set', { key: 'language', value: 'hr' }]);
     await p.click('[data-k=cut_seconds] [data-v="4"]'); await did('pause is a number', ['set', { key: 'cut_seconds', value: 4 }]);
+    await go('engines'); t('Chirp 3 region shows the one set', (await p.locator('[data-k=chirp_region] [data-v=eu]').count()) === 1, 0); await p.click('[data-k=chirp_region] [data-v=us]', { timeout: 3000 }); await did('Chirp 3 region', ['set', { key: 'chirp_region', value: 'us' }]);
     await go('text'); await p.fill('#nm', 'Ana Anić, "Žž"'); await p.waitForTimeout(2600); t('names saved while typing, not lost by the poll', S.settings.names === 'Ana Anić, "Žž"' && await p.inputValue('#nm') === S.settings.names, S.settings.names);
     await go('settings'); await p.focus('#v1'); await p.keyboard.press('ArrowLeft'); await did('level', ['set', { key: 'start_volume', value: 99 }]);
     await p.click('[data-play=stop]'); await did('play', ['play', { which: 'stop' }]);

@@ -290,12 +290,15 @@ enum Writer {
         return out
     }
 
+    /// v98: when ⌘V was last pressed: that is when the text is in the box, not when the clipboard is his again (Stages)
+    static var pastedAt = Date.distantPast
     /// the text pasted where the box's caret or selection is (selectAll: the whole box first); false when keys could not go there
     static func paste(_ text: String, into el: AXUIElement, selectAll: Bool) -> Bool {
         guard Prefs.pasteFallback, focus(el) else { return false }
         return withClipboard(text) { () -> Bool in
             if selectAll { guard keys(el, kVK_ANSI_A) else { return false }; usleep(80_000) }
             guard keys(el, kVK_ANSI_V) else { return false }
+            pastedAt = Date()
             usleep(600_000)                    // the app reads the clipboard on its own time (Electron later than AppKit)
             return true
         }

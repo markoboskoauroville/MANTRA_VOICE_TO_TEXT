@@ -146,7 +146,7 @@ enum Adapters {
             case .success(let tok):
                 let codes = lang == "en" ? ["en-US"] : lang == "hr" ? ["hr-HR"] : ["auto"]
                 let b: [String: Any] = ["config": ["autoDecodingConfig": [String: Any](), "languageCodes": codes, "model": "chirp_3"], "content": wav.base64EncodedString()]
-                let r = request("https://us-speech.googleapis.com/v2/projects/\(project)/locations/us/recognizers/_:recognize",
+                let r = request(Chirp.address(project: project),
                                 headers: ["Authorization": "Bearer " + tok, "Content-Type": "application/json"], body: jsonBody(b))
                 return .from(call(r)) { googleWords($0) }
             }
@@ -212,7 +212,48 @@ enum Adapters {
 // MARK: the service account's access token: a JWT signed RS256 with the account's private key, exchanged at Google, cached 50 min
 
 enum Chirp {
-    static var cached: (token: String, until: Date)?
+    private static var cached: (account: String, token: String, until: Date)?
+    private static let lock = NSLock()
+
+    // v98: where Google writes it down. Measured 22.12.2026 from Zagreb, the same clips in turn on open connections (5 each):
+    // 5 s of speech eu 1.3 to 1.5 s, us 1.9 to 2.2 s; 18 s of speech eu 2.8 to 2.9 s, us 4.3 to 4.8 s; no word different.
+    // chirp_3 is not on the global address (Google's docs), so there is always a region.
+    static let regions = [("eu", "Europe"), ("us", "United States")]
+    static func valid(_ stored: String?) -> String { regions.first { $0.0 == stored }?.0 ?? "eu" }
+    static var region: String {
+        get { valid(UserDefaults.standard.string(forKey: "chirpRegion")) }
+        set { UserDefaults.standard.set(newValue, forKey: "chirpRegion") }
+    }
+    static func host(_ region: String = Chirp.region) -> String { "https://\(region)-speech.googleapis.com" }
+    static func address(project: String, region: String = Chirp.region) -> String { "\(host(region))/v2/projects/\(project)/locations/\(region)/recognizers/_:recognize" }
+
+    /// v98: the key goes down: the token and the connection are made ready while he talks (no audio, nothing billed)
+    static func warm(_ h: HearEngine = .current) {
+        guard h.id == "google_chirp", let account = Ring.order(.chirp).first?.key else { return }
+        DispatchQueue.global(qos: .userInitiated).async { prepare(account) }
+    }
+    static func prepare(_ account: String) {
+        let t0 = Date(), both = DispatchGroup(), at = region
+        var tokenMs = 0, lineMs = 0, ok = false, status = 0
+        DispatchQueue.global(qos: .userInitiated).async(group: both) {
+            if case .success = token(account, left: 600) { ok = true }           // renewed when under 10 min are left
+            tokenMs = Int(Date().timeIntervalSince(t0) * 1000)
+        }
+        DispatchQueue.global(qos: .userInitiated).async(group: both) {
+            status = call(Adapters.request(host(at) + "/", method: "GET"), timeout: 5).status     // any answer = the line is open
+            lineMs = Int(Date().timeIntervalSince(t0) * 1000)
+        }
+        both.wait()
+        appendLog("chirp: ready (\(at)), token \(ok ? "\(tokenMs) ms" : "refused"), line \(status > 0 ? "\(lineMs) ms" : "not open")")
+    }
+
+    static func selfTests() -> [(String, Bool)] {
+        [("Europe unless another region is chosen", valid(nil) == "eu" && valid("us") == "us" && valid("mars") == "eu"),
+         ("the region is in the host and in the path", address(project: "p", region: "eu") == "https://eu-speech.googleapis.com/v2/projects/p/locations/eu/recognizers/_:recognize"
+            && address(project: "p", region: "us") == "https://us-speech.googleapis.com/v2/projects/p/locations/us/recognizers/_:recognize"),
+         ("the stages say the paste, and the clipboard apart", Stages.line(Stages.Take(lang: "en", engine: "google_chirp", closing: 40, words: 1500, text: 80, typing: 100), after: 600)
+            == "stages (google_chirp en): closing the recording 40, words 1500, corrections 80, typing 100, release to typed 1720 ms (then the clipboard put back, 600 ms)")]
+    }
 
     static func b64url(_ d: Data) -> String {
         d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
@@ -248,8 +289,10 @@ enum Chirp {
         return sig as Data
     }
 
-    static func token(_ account: String) -> Result<String, EngineError> {
-        if let c = cached, c.until > Date() { return .success(c.token) }
+    /// `left`: seconds the kept token must still be good for. One at a time: a take released while the token is on its way waits for it.
+    static func token(_ account: String, left: TimeInterval = 0) -> Result<String, EngineError> {
+        lock.lock(); defer { lock.unlock() }
+        if let c = cached, c.account == account, c.until > Date().addingTimeInterval(left) { return .success(c.token) }
         guard let sa = (try? JSONSerialization.jsonObject(with: Data(account.utf8))) as? [String: Any],
               let email = sa["client_email"] as? String, let pem = sa["private_key"] as? String else { return .failure(EngineError("not a service account")) }
         let uri = sa["token_uri"] as? String ?? "https://oauth2.googleapis.com/token"
@@ -261,7 +304,7 @@ enum Chirp {
         let r = call(Adapters.request(uri, headers: ["Content-Type": "application/x-www-form-urlencoded"], body: Data(form.utf8)), timeout: 20)
         if r.status == 0 { return .failure(EngineError("network: Google could not be reached")) }
         guard r.status == 200, let tok = json(r.data)["access_token"] as? String else { return .failure(EngineError("Google refused the service account (HTTP \(r.status))")) }
-        cached = (tok, Date().addingTimeInterval(50 * 60))
+        cached = (account, tok, Date().addingTimeInterval(50 * 60))
         return .success(tok)
     }
 }

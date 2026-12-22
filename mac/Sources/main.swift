@@ -468,6 +468,7 @@ final class Stripe: NSObject {
 
     func listen() {
         if goPending { return }
+        Chirp.warm()                                              // v98: Chirp's token and connection while he talks
         DispatchQueue.global().async { Frankfurt.lookNow() }      // v69: a take starts: the relay is looked at now (quietly)
         AVCaptureDevice.requestAccess(for: .audio) { ok in
             DispatchQueue.main.async {
@@ -800,7 +801,8 @@ final class Stripe: NSObject {
                 }
                 Typer.insert(final) { landing in
                     func ms(_ a: Date, _ b: Date) -> Int { Int(b.timeIntervalSince(a) * 1000) }
-                    if landing != .nowhere { Stages.add(Stages.Take(lang: hear.lang, engine: hear.id, closing: ms(released, closedAt), words: ms(closedAt, wordsAt), text: ms(wordsAt, textAt), typing: ms(textAt, Date()))) }
+                    let now = Date(), inBox = landing == .pasted && Writer.pastedAt > textAt ? Writer.pastedAt : now
+                    if landing != .nowhere { Stages.add(Stages.Take(lang: hear.lang, engine: hear.id, closing: ms(released, closedAt), words: ms(closedAt, wordsAt), text: ms(wordsAt, textAt), typing: ms(textAt, inBox)), after: ms(inBox, now)) }
                     History.mark(entry.id, landed: landing == .typed ? "typed" : landing == .pasted ? "pasted" : "did not land")
                     if self.settings?.window.isVisible == true { self.settings?.history.reload() }
                     if landing == .nowhere { self.notLanded("\(n) words did not land"); return }
@@ -1338,6 +1340,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--hear") {
         lang = a[i + 3]
     }
     if Frankfurt.on { _ = Frankfurt.usable }                 // v81: the look at the relay is not part of a take's time (the app looks at F1 down)
+    if a[i + 1] == "google_chirp", let k = Ring.order(.chirp).first?.key { Chirp.prepare(k) }     // v98: the same, done at F1 down
     let t0 = Date()
     Ring.lastMove = nil
     let e = HearEngine(id: CommandLine.arguments[i + 1], lang: lang)
@@ -1495,6 +1498,7 @@ if CommandLine.arguments.contains("--selftest") {
     t("hover: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") } && HotKey.hint(en: "F5", hr: "F6") == "Press F5 for English or F6 for Croatian, and talk")
     t("hover: the card shows the keys set now", keyCard.what == HotKey.hint() && Array(keyCard.lines.prefix(2)) == HotKey.lines())
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
+    for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
     // v83: the window's pure parts (no window is made here) and the History undo (an entry switched off stops correcting)

@@ -529,3 +529,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > Hover over icon of Vox in the menu bar gives nice and beautiful status, but one thing is missing. You said F1 is a keyboard shortcut, yes, but F2 is also keyboard shortcut. You forget to tell about F2, which is my mother tongue.
 
 - **Status:** v93: the hover, the statistics, the blob's line, the tips and README name both keys, read from the settings (TAKEOVER v93). The public download page still says F1 only: it changes at its next publishing, on his yes.
+
+> work on speeding up ... this chirp thing. Vox engine on my Mac. I want it to be as fast as possible. This is too slow and unacceptable. (22.12.2026)
+
+- **Status:** v98, first slice (queue CS1): Chirp 3 in Europe instead of the US (a setting), token and connection ready at key down. Next, CS2: pieces sent while he talks.

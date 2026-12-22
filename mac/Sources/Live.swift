@@ -186,8 +186,13 @@ enum Stages {
     struct Take: Codable { let lang: String; let engine: String; let closing, words, text, typing: Int; var total: Int { closing + words + text + typing } }
     private static let key = "takeStages", lock = NSLock()
     static func all() -> [Take] { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([Take].self, from: $0) } ?? [] }
-    static func add(_ t: Take) {
-        appendLog("stages (\(t.engine) \(t.lang)): closing the recording \(t.closing), words \(t.words), corrections \(t.text), typing \(t.typing), release to typed \(t.total) ms")
+    /// v98: `after`: ms the app still waited after the paste before it put his clipboard back (the text is already in the box)
+    static func line(_ t: Take, after: Int = 0) -> String {
+        "stages (\(t.engine) \(t.lang)): closing the recording \(t.closing), words \(t.words), corrections \(t.text), typing \(t.typing), release to typed \(t.total) ms"
+            + (after > 0 ? " (then the clipboard put back, \(after) ms)" : "")
+    }
+    static func add(_ t: Take, after: Int = 0) {
+        appendLog(line(t, after: after))
         lock.lock(); defer { lock.unlock() }
         if let d = try? JSONEncoder().encode(Array((all() + [t]).suffix(60))) { UserDefaults.standard.set(d, forKey: key) }
     }

@@ -24,6 +24,7 @@ var SettingsSearch = (function () {
     s("engine_auto", "Engine for Auto", "Who writes down what you say when the language is auto.", "Engines", E, ["engines", k("engine_auto")]),
     s("engine_order", "Engine order", "Best first or by family.", "Engines", "sort stars family redoslijed", null, ["Engines", "engineOrder"]),
     s("frankfurt", "Frankfurt relay", "Send the audio through the relay in Frankfurt.", "Route and engine keys", "server route direct network speed fra posluzitelj ruta", ["engines", k("frankfurt")], ["Keys", "frankfurt"]),
+    s("chirp_region", "Chirp 3 region", "Where Google writes it down.", "Route and engine keys", "google chirp europe us eu speed fast location regija europa amerika brzina", ["engines", k("chirp_region")]),
     s("key_list", "Engine keys", "How many keys each engine has, how many are resting.", "Route and engine keys", "api key keys number kljuc kljucevi assemblyai groq deepgram speechmatics gemini google cloudflare soniox elevenlabs anthropic claude", ["engines", "#pr"]),
     s("keys", "Import keys", "The API keys of the engines, from a file.", "Route and engine keys", "api key assemblyai groq deepgram speechmatics gemini google cloudflare soniox elevenlabs anthropic claude kljuc kljucevi uvoz", ["engines", "[data-open=window]"], ["Keys", "importKeys"]),
     s("retest", "Re-test keys", "Try every key again, free.", "Route and engine keys", "api key check kljuc provjera", null, ["Keys", "retestKeys"]),

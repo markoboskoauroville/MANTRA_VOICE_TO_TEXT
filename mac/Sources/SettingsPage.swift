@@ -93,7 +93,7 @@ enum SettingsPage {
         })]
 
     static let keys = switches.keys.sorted() + ["language", "engine_en", "engine_hr", "engine_auto", "text_en", "text_hr", "text_auto",
-        "model_en", "model_hr", "model_auto", "style_button", "cut_seconds", "names", "additions", "key_en", "key_hr",
+        "model_en", "model_hr", "model_auto", "style_button", "cut_seconds", "chirp_region", "names", "additions", "key_en", "key_hr",
         "suggest_model", "mic", "speaker", "start_volume", "stop_volume"]
 
     /// nil = done; otherwise why not. On the main thread.
@@ -127,6 +127,9 @@ enum SettingsPage {
             case "start_volume", "stop_volume":
                 guard let n = number(v, 0...100) else { return "the level is 0 to 100" }
                 if key == "start_volume" { Prefs.startVolume = Float(n / 100) } else { Prefs.stopVolume = Float(n / 100) }
+            case "chirp_region":
+                guard let r = text(v), Chirp.regions.contains(where: { $0.0 == r }) else { return "the region is eu or us" }
+                Chirp.region = r
             case "names", "additions":
                 guard let t = text(v), t.count <= 8000 else { return "text, up to 8000 characters" }
                 if key == "names" { Prefs.names = t } else { Prefs.extra = t }
@@ -182,6 +185,7 @@ enum SettingsPage {
         s["style_button"] = StyleButtonEngine.current.rawValue
         o["style_button"] = StyleButtonEngine.choices.map { option($0.rawValue, $0.menuTitle) }
         s["cut_seconds"] = Chunker.pauseSeconds
+        s["chirp_region"] = Chirp.region
         s["names"] = Prefs.names; s["additions"] = Prefs.extra
         s["key_en"] = HotKey.chosen; s["key_hr"] = HotKey.chosenHR
         o["key_en"] = HotKey.keys.map { option($0.0, $0.0, $0.0 != HotKey.chosenHR) }
