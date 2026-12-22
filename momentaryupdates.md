@@ -520,4 +520,4 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 
 > Please upgrade My Vox2Text to have a search field for settings so I can find quickly the settings.
 
-- **Status:** v91: "Find a setting" at the top of the dashboard and of the All settings window (TAKEOVER v91).
+- **Status:** v91: "Find a setting" at the top of the dashboard and of the All settings window; v92 removes two dead results (TAKEOVER v92).
