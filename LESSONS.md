@@ -1,5 +1,11 @@
 # Lessons
 
+## v107 (23.12.2026): "it did not land" that never happened
+- Before building what comes after a failure, count the failure in the log. "Nowhere" was there 0 times: a fallback (the last box of any app) hid it, so the note would never have been shown.
+- A property named `copy` in an NSObject subclass meets NSObject.copy(); `-parse` does not see it. Name buttons copyButton, closeButton.
+- `timeout` is not on this Mac: `gh run watch` alone, in the background. "Not acquired by Runner" = nothing was compiled: `gh run rerun`.
+- `dispatch with keyboard` needs --app, or it refuses.
+
 ## v106 (23.12.2026): a key that gets lost, and a test that typed in the wrong place
 - A hot key that "sometimes" does not come: list the taps (CGGetEventTapList gives owner and order) and record at the head. A key seen there and not by RegisterEventHotKey was taken by a filter in between; take it at the head.
 - Macro Recorder's guard swallows every other program's keys while it stands (its own posts are marked). A program that answers a sent key with keys of its own (Vox -> Wispr, Wispr's paste) needs the lock with `"keys": "pass"`: this also explains VW2's empty TextEdit.

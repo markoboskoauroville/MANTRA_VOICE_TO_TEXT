@@ -1,3 +1,11 @@
+**v107, 23.12.2026: A TAKE THAT LANDS NOWHERE STANDS IN A NOTE WITH COPY. BUILT (run 51293076052), INSTALLED, tested live.**
+- `LostNote.swift` (one module, AppKit only, also MANTRA_MANIFEST kits/lost-note): the whole text, Copy, X, near the middle of the screen he works on (FocusScreen). Never key, never brings Vox forward; stays until copied or closed; a new lost text replaces the words. Shown by `notLanded`, so also for "type again" and retry.
+- WHERE A TAKE GOES CHANGED (`TextTarget.resolveForTyping`, rule `aim`): until v106 a take with no box under the cursor brought the last box of ANY app to the front and was pasted there; "nowhere" is not once in the old log. Now: the focused box; with Vox or Mantra Browser in front the remembered box (v28); a remembered box of the app in front if it is seen there, or if that app tells Accessibility nothing; else the note. STYLE and Correct still use `resolve()`.
+- A paste into a terminal counts as landed: 12 of 174 iTerm pastes had been called "did not change"; whether those had landed is not proven.
+- English through Wispr Flow: Vox writes nothing, so Wispr's own window (its Scratchpad, read in its program, not seen on screen) is what comes there.
+- Proven: self tests; `python3 tests/lost_note_live.py <folder>` 10 of 10 on the installed app through the .typetext hook (under `guard run`); shots/v107_lost_note.png.
+- NOT proven: a spoken take of his into nowhere; a mouse click on Copy (pressed by Accessibility); Chrome, Firefox, Claude with nothing focused; a full-screen app.
+
 **v106, 23.12.2026: F1 IS CONTROL+COMMAND TO WISPR FLOW, START AND STOP. BUILT (run 51288235266), INSTALLED, tested live.** Includes v105 (menu click through Mantra Browser), which never got a release: an outdated CI check stopped it.
 - `EnglishKey` (EnglishRoad.swift): while Wispr is the English engine, F1 is taken by a TapGuard filter ("vox talk key") at the HEAD of the session taps, before Wispr's and G815 Lights' filters; put in front again when Wispr starts later. The Carbon hot key stays for whatever the tap does not take. F2 is as before.
 - Start and stop send Wispr's own Command+Control (55+59). It is a toggle, so stop sends it only while Wispr's microphone is on; the stop LINK stays for a late start and for a microphone still on 1.2 s later.
