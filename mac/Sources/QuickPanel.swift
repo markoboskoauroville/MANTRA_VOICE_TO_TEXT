@@ -384,6 +384,8 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if let o = fixOK { fix["ok"] = o }
         var stats = recentStats
         stats["lines"] = HotKey.lines() + Stages.lines() + (Ring.order(.assemblyai).first.map { ["AssemblyAI key in use: " + Ring.name(.assemblyai, $0)] } ?? []) + ["Route: " + (Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct")]
+        let alarm = String(format: "Takes that fail or need over %.0f s are written to ", WaitAlarm.limit) + (WaitAlarm.file.path as NSString).abbreviatingWithTildeInPath
+        stats["lines"] = ((stats["lines"] as? [String]) ?? []) + [alarm]      // v112
         let route = Frankfurt.badge == "FRA" ? "Frankfurt" : "direct"
         var o: [String: Any] = [:]
         o["version"] = appVersion; o["state"] = st; o["elapsed"] = Int(r.elapsed); o["lang"] = h.lang

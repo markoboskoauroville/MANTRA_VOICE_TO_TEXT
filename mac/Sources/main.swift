@@ -63,6 +63,7 @@ final class Stripe: NSObject {
     var tick: Timer?
     var sweepTimer: Timer?                     // the Braille spinner while the take is written down and styled
     var spinFrame = 0
+    private var watch: WaitAlarm.Watch?         // v112: the alarm log's eye on the take being written down
     var statusText = ""
     static let braille = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
     var lastText = ""
@@ -219,6 +220,9 @@ final class Stripe: NSObject {
         return out.isEmpty ? "VOICE TO TEXT" : out
     }
 
+    /// the menu bar's whole line: the words, behind the spinner while a take is written down (v112: the ellipse shows this same line)
+    static func barLine(_ t: String, spin: Int?) -> String { (spin.map { braille[$0 % braille.count] + " " } ?? "") + barText(t) }
+
     // v51: the typing suggestions take the display while there are any ("⌥␣ first · second · third"); the status comes back after
     var suggesting = false
     private var statusColor: NSColor = Ink.dim
@@ -235,8 +239,7 @@ final class Stripe: NSObject {
     func say(_ text: String, _ color: NSColor) {
         statusText = text; crashCrumb = text
         statusColor = color; suggesting = false
-        let shown = Stripe.barText(text)
-        statusLine.stringValue = sweepTimer == nil ? shown : Stripe.braille[spinFrame % Stripe.braille.count] + " " + shown
+        statusLine.stringValue = Stripe.barLine(text, spin: sweepTimer == nil ? nil : spinFrame)
         statusLine.textColor = color == Ink.dim ? NSColor(white: 1, alpha: 0.75) : color
     }
 
@@ -387,7 +390,7 @@ final class Stripe: NSObject {
         let t = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.spinFrame += 1
-            self.statusLine.stringValue = Stripe.braille[self.spinFrame % Stripe.braille.count] + " " + Stripe.barText(self.statusText)
+            self.statusLine.stringValue = Stripe.barLine(self.statusText, spin: self.spinFrame)
         }
         RunLoop.main.add(t, forMode: .common)               // it turns while a menu is open too
         sweepTimer = t
@@ -396,6 +399,7 @@ final class Stripe: NSObject {
     func cancelProcessing() {
         guard busy else { return }
         cancelled = true
+        watch?.cancel()                                    // v112
         escape = nil
         busy = false
         sending(false)
@@ -443,7 +447,11 @@ final class Stripe: NSObject {
         }
         recorder.stop { [weak self] wav in
             guard let self else { return }
-            guard let wav else { self.say("the recording did not finish", Ink.red); return }
+            guard let wav else {
+                self.say("the recording did not finish", Ink.red)
+                WaitAlarm.write(WaitAlarm.line(at: Date(), take: "-", model: HearEngine.current.title, audio: secs, waited: Date().timeIntervalSince(self.releasedAt), what: "the recording did not finish"))
+                return
+            }
             self.process(wav)
         }
     }
@@ -466,6 +474,8 @@ final class Stripe: NSObject {
         // pending). No crash, quit, Esc or next take can lose it or put other audio under its words.
         let kept = History.begin(take: taken, hear: hear.title, lang: hear.lang, move: taken == recorder.file)
         let wav = kept.audio
+        let watch = WaitAlarm.Watch(take: kept.id, model: hear.title, audio: WaitAlarm.seconds(wav), since: released)      // v112
+        self.watch = watch
         DispatchQueue.global().async {
             let t0 = Date()
             Ring.lastMove = nil
@@ -489,6 +499,7 @@ final class Stripe: NSObject {
             let tHear = Date().timeIntervalSince(t0)
             guard case .success(let words) = heard, !words.trimmingCharacters(in: .whitespaces).isEmpty else {
                 let why: String = { if case .failure(let e) = heard { return e.message }; return "nothing heard" }()
+                watch.end(error: why)
                 DispatchQueue.main.async {
                     // the audio is not lost: the take stays in the history without words, to be transcribed again there
                     // v46 (Marko, 17.11.2026: "All future takes must be written in History."): "nothing heard" too
@@ -510,6 +521,7 @@ final class Stripe: NSObject {
             // Auto: the language Whisper heard, or "auto" for the correction when the voice did not say
             let lang = said.language(hear.lang)
             let wordsAt = Date()
+            watch.words()
             if pieces?.text != nil { Stats.afterTake(hear.id, hear.lang, text: words, secs: tHear) }      // the time he waited, not a piece's
             // v13 (TTT: "AI correction off for Croatian dictation"): Croatian goes in as the engine heard it, unless ⚙ asks for the
             // correction there too; the STYLE button is not touched by this
@@ -531,6 +543,7 @@ final class Stripe: NSObject {
             Fix.note(words, final, "take")
             let tStyle = Date().timeIntervalSince(t1)
             let moved = Ring.lastMove, textAt = Date()
+            watch.end()
             let route = said.route.map { " · " + $0 } ?? ""
             DispatchQueue.main.async {
                 guard mine == self.take, !self.cancelled else {
@@ -972,6 +985,7 @@ if CommandLine.arguments.contains("--selftest") {
     t("grammar and style: each switch changes only itself, in its own language \(switchBad)", switchBad.isEmpty)
     t("overlay: the word of the take's language", RecordingIndicator.word("en") == "EN" && RecordingIndicator.word("hr") == "HR"      // VG1b
         && RecordingIndicator.word("auto") == "AUTO")
+    for (n, ok) in RecordingIndicator.selfTests() + WaitAlarm.selfTests() { t(n, ok) }      // v112
     t("keys: the other language's key changes a take, its own ends it, AUTO is ended by both", Stripe.changes(take: "en", key: "hr")      // VG1c
         && Stripe.changes(take: "hr", key: "en") && !Stripe.changes(take: "en", key: "en") && !Stripe.changes(take: "hr", key: "hr")
         && !Stripe.changes(take: "auto", key: "en") && !Stripe.changes(take: "auto", key: "hr"))
@@ -1317,6 +1331,13 @@ if let i = CommandLine.arguments.firstIndex(of: "--chunk-test"), i + 1 < Command
     let lang = i + 3 < a.count ? a[i + 3] : "en"
     guard Catalog.byId(eng) != nil, HearEngine.langs.contains(lang) else { print("model ids: " + Catalog.all.map(\.id).joined(separator: ", ")); exit(2) }
     exit(Chunker.test(URL(fileURLWithPath: a[i + 1]), engine: HearEngine(id: eng, lang: lang), only: a.contains("--only")))       // --only: the pieces alone, one transcription
+}
+
+// --blob-shot <png> [status text]: v112's ellipse with the waiting text under it, drawn off screen (never on his screen)
+if let i = CommandLine.arguments.firstIndex(of: "--blob-shot"), i + 1 < CommandLine.arguments.count {
+    _ = NSApplication.shared
+    let text = i + 2 < CommandLine.arguments.count ? CommandLine.arguments[i + 2] : "writing it down…"
+    exit(RecordingIndicator.shot(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), text: text) ? 0 : 1)
 }
 
 // --panel-shot <png> [idle|recording]: v85's quick panel drawn off screen with an example state (never on his screen)

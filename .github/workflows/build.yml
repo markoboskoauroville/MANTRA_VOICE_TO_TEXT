@@ -38,6 +38,8 @@ jobs:
         run: bash .github/ci/grammar_style.sh
       - name: One road for the language, it reaches the running take (VG2a)
         run: bash .github/ci/one_language_road.sh
+      - name: The menu bar text under the ellipse, the alarm log (v112)
+        run: bash .github/ci/wait_alarm.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish
@@ -78,6 +80,11 @@ jobs:
           test -f "mac/build/$APP.app/Contents/Resources/panel/mantra.css" || { echo "FAIL: mantra.css is not in the app"; exit 1; }
           ( "$BIN" --panel-shot "$RUNNER_TEMP/panel.png" recording & p=$!; sleep 25; kill -9 $p 2>/dev/null ) || true
           ls -la "$RUNNER_TEMP/panel.png" 2>/dev/null || echo "WARN: no panel picture on the runner"
+      - name: The ellipse with its waiting text, drawn off screen (v112; a picture, a warning only)
+        run: |
+          BIN=$(ls "mac/build/$APP.app/Contents/MacOS/"* | head -1)
+          ( "$BIN" --blob-shot "$RUNNER_TEMP/blob.png" & p=$!; sleep 8; kill -9 $p 2>/dev/null ) || true
+          ls -la "$RUNNER_TEMP/blob.png" 2>/dev/null || echo "WARN: no picture on the runner"
       - name: Pack
         run: cd mac/build && ditto -c -k --keepParent "$APP.app" app.zip
       - name: Release (Latest)

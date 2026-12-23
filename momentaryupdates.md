@@ -537,3 +537,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 ## 23.12.2026, 13:29 (dictated; queue VX1, v111)
 
 > My application Vox to text is destroyed with all the latest updates. When I press F1 to dictate, marko Worker quickly disables my screen, my inputs, and then it disappears. Then I'm not sure what's going on. I'm transcribing or not transcribing? The only thing I did, I switched off this Whisper Flow, and I think Whisper Flow and counting his time is totally breaking things up. Please remove Whisper Flow from my application. Chirp is the main engine. Rename engine to models because it's much easier to understand.
+
+## 23.12.2026 (VS1, v112)
+
+> FOR VOX TO TEXT WHILE WAITING FOR TRANSCRIPTION THE STATUS I CAN SEE ON MENU BAR SHOULD BE ALSO UNDER BLOB WHICH IS NOT SHOWING ANY USEFUL DATA ... WHILE IM DICTATING I CAN SEE THAT SOUND IS GOOD BUT WHILE WAITING FOR TRANSCRIPTION IT SHOWS NOTHING USEFUL. ALSO BUILT IN ALARM WHICH WRITES A LOG IF TRANSCRIPTION IS TAKING TOO LONG OR FAILS SO FOR NEXT BUILD YOU CAN FIX BUG AND IMPROVE APP
