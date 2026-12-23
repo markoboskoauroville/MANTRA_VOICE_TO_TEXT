@@ -1,3 +1,5 @@
+Install a release: `appinstall --quiet "sh ~/Developer/MANTRA_VOICE_TO_TEXT/tests/quiet.sh" markoboskoauroville/MANTRA_VOICE_TO_TEXT "Vox to Txt (Mantra).app"` (`--dry-run` first checks the zip). It waits for Vox to be quiet and never kills it; no hand-written install script.
+
 **VG2b, v110, 23.12.2026: F2 DURING WISPR FLOW'S ENGLISH TAKE STARTS A CROATIAN TAKE. BUILT (run 51317134381, second try: no Mac runner), INSTALLED, tested live.** Includes VG2a below.
 - F1 went to Wispr Flow and F2 is pressed: Wispr's take is ended and the same press starts a Vox take in Croatian (`Wispr.keyIsSpent`). The words before F2 stay as Wispr types them. F1 still only ends Wispr's take.
 - F2 is now taken by the filter at the head of the taps like F1 (`EnglishKey.arm` takes a list of keys), because v106 found that the hot key can be lost while Wispr runs. Only while Wispr is the English engine.

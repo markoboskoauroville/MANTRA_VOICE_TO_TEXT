@@ -9,6 +9,7 @@ Marko, 10.11.2026: "upgrade my local app, my voice-to-text app, to have the same
 
 ## SPACE (where it happens)
 - The Mac. Repo ~/Developer/MANTRA_VOICE_TO_TEXT (markoboskoauroville), Swift in mac/Sources, app /Applications/Vox to Txt (Mantra).app (renamed in v39; the only copy: after every install `oneapp clean "Vox to Txt"`), bundle com.mantra.voicetotext, log ~/Library/Logs/voice-to-text-mantra.log, data ~/Library/Application Support/Voice to Text (Mantra) (keys.json 0600, ring.json, history/).
+- Install a release: `appinstall --quiet "sh ~/Developer/MANTRA_VOICE_TO_TEXT/tests/quiet.sh" markoboskoauroville/MANTRA_VOICE_TO_TEXT "Vox to Txt (Mantra).app"` (`--dry-run` first checks the zip). It waits for Vox to be quiet and never kills it; no hand-written install script.
 - Compiled only by GitHub Actions (workflow build.yml, release vN Latest); the Mac downloads, signs "Mantra Apps", quits the old copy by AX, opens the new one. Never swiftc here.
 - Key notes: ~/Downloads/API (only files named groq, deepgram, assembly, speechmatics, soniox, eleven, gemini, google-stt, cloudflare-workers, claude, anthropic, haiku are read).
 - Twin: TTT_MINI (the Android keyboard, another owner) and the CLI scribe (MAC_TRANSCRIBER).
