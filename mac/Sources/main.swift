@@ -957,6 +957,8 @@ if CommandLine.arguments.contains("--selftest") {
     func t(_ name: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", name); if !ok { failed += 1 } }
     let pageBad = SettingsPage.selftest()              // v87
     t("settings page: only this Mac may ask, only its own files are served \(pageBad)", pageBad.isEmpty)
+    let switchBad = TextSwitch.selftest()              // VG1a
+    t("grammar and style: each switch changes only itself, in its own language \(switchBad)", switchBad.isEmpty)
     let src = "um so I think we should you know meet on Friday at the studio because the mixer needs to be fixed before the concert please"
     let good = "I think we should meet on Friday at the studio, because the mixer needs to be fixed before the concert, please."
     t("check: the same message styled is accepted", StyleChain.check(src, good) == nil)

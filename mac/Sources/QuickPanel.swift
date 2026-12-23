@@ -249,12 +249,9 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                 p.inHisApp { if stripe.recorder.recording { stripe.pressed() } }
             } else { p.inHisApp { if !stripe.recorder.recording && !stripe.busy { stripe.pressed() } } }
         case "grammar":
-            if styleOn { return "grammar is included in style: switch style off first" }
-            setMode(grammarOn ? .plain : .correct)
-            changed()
+            flip(.grammar); changed()
         case "style":
-            setMode(styleOn ? .correct : .styleCorrect)    // style off leaves grammar on (it was shown included)
-            changed()
+            flip(.style); changed()
         case "fix_grammar", "fix_style":
             if Correct.working { return "a fix is already running" }
             if stripe.recorder.recording { return "finish the dictation first" }
@@ -351,18 +348,12 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
-    // MARK: the two switches = the text mode and the correction model of every language slot (global, Marko: "These are the global switches")
+    // MARK: the two switches "While dictating" = the grammar and the style of the language chosen now (TextSwitch)
 
-    static var grammarOn: Bool { StyleEngine.current != .off && [.correct, .styleCorrect].contains(TextMode.current) }
-    static var styleOn: Bool { StyleEngine.current != .off && [.style, .styleCorrect].contains(TextMode.current) }
-
-    static func setMode(_ m: TextMode) {
-        let d = UserDefaults.standard
-        for l in HearEngine.langs {
-            d.set(m.rawValue, forKey: Slot.key("textMode", l))
-            if m != .plain && Slot.correction(l) == .off { Slot.setCorrection(Slot.lastCorrection, l) }
-        }
-        appendLog("panel: dictation text mode \(m.rawValue) for EN, HR and AUTO (correction model \(StyleEngine.current.title))")
+    static func flip(_ s: TextSwitch) {
+        let l = Slot.lang
+        s.set(!s.isOn(l), l)
+        appendLog("panel: \(s.rawValue) \(s.isOn(l) ? "on" : "off") for \(l), text mode \(TextSwitch.mode(l).rawValue) (correction model \(StyleEngine.current.title))")
     }
 
     // MARK: the action's end (called from Stripe.correctDone)
@@ -400,7 +391,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         o["engines"] = engines
         o["route"] = "route: " + route
         o["hotkeys"] = "\(HotKey.chosen) English · \(HotKey.chosenHR) Croatian"
-        o["grammar"] = grammarOn; o["style"] = styleOn; o["correction_model"] = StyleEngine.current.title
+        o["grammar"] = TextSwitch.grammar.isOn(Slot.lang); o["style"] = TextSwitch.style.isOn(Slot.lang); o["correction_model"] = StyleEngine.current.title
         o["unlanded"] = stripe.unlanded && !stripe.lastText.isEmpty
         o["suggestions"] = TypingSuggest.on
         o["limit"] = Correct.limit; o["fix"] = fix; o["history"] = recent

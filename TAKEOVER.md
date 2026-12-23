@@ -1,3 +1,9 @@
+**VG1a, 23.12.2026: TAB GRAMMAR AND STYLE, FOUR INDEPENDENT SWITCHES. PUSHED [skip ci], NOT COMPILED, NOT INSTALLED (the one build is VG1 step c, v109).**
+- `TextSwitch` (Engines.swift): grammar and style are the two halves of each language's TextMode; a switch changes its own half of its own language. The tab (data-tab=grammar) and the While dictating pair both use it. "Includes grammar", the lock and the refusal are gone (page, search, panel.html, QuickPanel).
+- CHANGED for him: the While dictating switches wrote English, Croatian and Auto at once until v108; now only the language chosen now, and its name stands beside them. Auto has no switch in the new tab: its select in the tab text stays.
+- With no correction model a language shows both switches off; the first one switched on brings the last model back and does not bring the other switch along.
+- Proven: tests/grammar_style_test.cjs (each switch from all 16 states), dashboard_test.cjs all four parts, settings_search_test, first_tab_test, the CI text checks. NOT proven: the Swift (types and `--selftest`, line "grammar and style: ..."), anything on the installed app.
+
 **v108, 23.12.2026: RETRANSCRIBE AND HISTORY ARE ONE TAB, HISTORY, FIRST ON THE LEFT. BUILT (run 51300815791), INSTALLED, tested live.**
 - Settings page tabs: history, dictate, engines, text, statistics, settings. `firstTab` (index.html, one line): the address, else the remembered tab, else the first one; `retranscribe` (remembered or in an address) = history.
 - One list (`drawList`): every dictation whose audio is kept (a click chooses it) and the last five, audio or not; a button on the row: Type, or Retry for one that failed. Rows whose audio is gone can be typed, not chosen. `/api/takes` has `kept`, the version Type writes. Transcribe again and Old and new are unchanged, beside the list.

@@ -36,6 +36,7 @@
   .row>label,.row>.l{flex:1;min-width:0;color:var(--ink)}
   .row small,.hint{display:block;color:var(--mu);font-size:11px;margin-top:1px}
   .row.tall{display:block}.row.tall label{display:block;margin-bottom:5px}
+  .now{color:var(--ac2);font-size:11px;margin-left:4px}
   .k{flex:0 0 72px!important;color:var(--mu)!important}
   select,textarea{font:12.5px var(--sans);color:var(--ink);background-color:var(--rs);border:1px solid var(--ln);border-radius:8px;outline:0}
   select{height:28px;padding:0 20px 0 8px;max-width:100%;min-width:0;appearance:none;-webkit-appearance:none;background-repeat:no-repeat;background-position:right 9px center;
@@ -126,8 +127,8 @@
  </div>
  <div data-panel-col="right">
   <section data-panel="dictating" data-title="While dictating">
-   <div class="row"><span class="l">Grammar correction<small>Spelling and punctuation, before it is typed.</small></span><button class="mp-switch" id="swG" data-do="grammar" aria-label="Grammar correction"></button></div>
-   <div class="row"><span class="l">Style correction<small>Clean sentences, no fillers. Includes grammar.</small></span><button class="mp-switch" id="swS" data-do="style" aria-label="Style correction"></button></div>
+   <div class="row"><span class="l">Grammar correction <span class="now"></span><small>Spelling and punctuation, before it is typed.</small></span><button class="mp-switch" id="swG" data-do="grammar" aria-label="Grammar correction"></button></div>
+   <div class="row"><span class="l">Style correction <span class="now"></span><small>Clean sentences, no fillers.</small></span><button class="mp-switch" id="swS" data-do="style" aria-label="Style correction"></button></div>
    <div class="row"><span class="l">Cut at pauses<small>Each part is saved and sent while you talk.</small></span><button class="mp-switch" data-k="cut" aria-label="Cut at pauses"></button></div>
    <div class="row"><span class="l">Pause, seconds</span><span class="seg" data-k="cut_seconds" data-num="1" data-seg="1:1,2:2,3:3,4:4,5:5"></span></div>
   </section>
@@ -164,6 +165,22 @@
    <div class="row"><span class="l">Chirp 3 while you talk<small>Each sentence is sent at its pause. Needs Cut at pauses.</small></span><button class="mp-switch" data-k="chirp_talking" aria-label="Chirp 3 while you talk"></button></div>
    <div class="pr" id="pr"></div>
    <div class="bs"><button class="b" data-open="window">Import keys</button></div>
+  </section>
+ </div>
+</div>
+</main>
+<main data-tab="grammar" data-name="Grammar and Style" hidden>
+<div class="cols">
+ <div data-panel-col="left">
+  <section data-panel="gs_en" data-title="English">
+   <div class="row"><span class="l">Grammar correction<small>Spelling and punctuation.</small></span><button class="mp-switch" data-k="grammar_en" aria-label="Grammar correction, English"></button></div>
+   <div class="row"><span class="l">Style correction<small>Clean sentences, no fillers.</small></span><button class="mp-switch" data-k="style_en" aria-label="Style correction, English"></button></div>
+  </section>
+ </div>
+ <div data-panel-col="right">
+  <section data-panel="gs_hr" data-title="Croatian">
+   <div class="row"><span class="l">Grammar correction<small>Spelling and punctuation.</small></span><button class="mp-switch" data-k="grammar_hr" aria-label="Grammar correction, Croatian"></button></div>
+   <div class="row"><span class="l">Style correction<small>Clean sentences, no fillers.</small></span><button class="mp-switch" data-k="style_hr" aria-label="Style correction, Croatian"></button></div>
   </section>
  </div>
 </div>
@@ -249,7 +266,7 @@ let stamp = null, pending = 0, seq = 0, msgT, live = {}, options = {}, settings 
 const tabs = all("[data-tab]"), P = {};
 for (const t of tabs) {
   const name = t.dataset.tab, a = document.createElement("a"), tools = document.createElement("div"), tg = document.createElement("div"), menu = document.createElement("div");
-  a.className = "mp-link"; a.href = "#" + name; a.textContent = name;
+  a.className = "mp-link"; a.href = "#" + name; a.textContent = t.dataset.name || name;
   if ($("tabs").children.length) { const dot = document.createElement("span"); dot.className = "sep"; dot.textContent = "·"; $("tabs").append(dot); }
   $("tabs").append(a);
   tools.className = "tools"; tools.append(tg, menu); t.prepend(tools);
@@ -390,7 +407,7 @@ function draw(s) {
   }));
 }
 const clock = s => Math.floor((s || 0) / 60) + ":" + String((s || 0) % 60).padStart(2, "0");
-function flip(id, on, locked) { const e = $(id); e.classList.toggle("on", !!on); e.setAttribute("aria-checked", String(!!on)); e.disabled = !!locked; }
+function flip(id, on) { const e = $(id); e.classList.toggle("on", !!on); e.setAttribute("aria-checked", String(!!on)); }
 /// one list, newest first: the dictations whose audio is kept (these can be chosen) and the last five, with audio or not
 function drawList() {
   const last = new Map((live.history || []).map(x => [x.id, x])), kept = new Set(takeList.map(x => x.id));
@@ -428,7 +445,8 @@ function drawLive(l) {
   $("subL").textContent = (l.engine ? l.engine.name : "") + " · " + (l.lang || "").toUpperCase();
   $("subR").textContent = rec && l.chunks ? l.chunks + (l.chunks === 1 ? " part sent" : " parts sent") : l.hotkeys || "";
   $("unlanded").hidden = !l.unlanded;
-  flip("swG", l.grammar || l.style, l.style); flip("swS", l.style);
+  flip("swG", l.grammar); flip("swS", l.style);
+  for (const e of all(".now")) e.textContent = ({en: "English", hr: "Croatian", auto: "Auto"})[l.lang] || "";
   for (const [id, kind] of [["fixG", "grammar"], ["fixS", "style"]]) {
     $(id).disabled = !!fix.working || l.state !== "idle";
     $(id).lastElementChild.textContent = fix.working && fix.kind === kind ? (fix.seconds || 0) + " s" : "";

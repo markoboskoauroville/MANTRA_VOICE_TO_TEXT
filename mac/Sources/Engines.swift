@@ -50,12 +50,12 @@ enum Slot {
         let e = StyleEngine(rawValue: UserDefaults.standard.string(forKey: "styleLastOn") ?? "") ?? .haiku
         return e == .off ? .haiku : e
     }
-    static func correction(_ lang: String) -> StyleEngine {
-        StyleEngine(rawValue: UserDefaults.standard.string(forKey: key("style", lang)) ?? "") ?? (Keys.get(.anthropic).isEmpty ? .off : .haiku)
+    static func correction(_ lang: String, _ d: UserDefaults = .standard) -> StyleEngine {
+        StyleEngine(rawValue: d.string(forKey: key("style", lang)) ?? "") ?? (Keys.get(.anthropic).isEmpty ? .off : .haiku)
     }
-    static func setCorrection(_ e: StyleEngine, _ lang: String) {
-        UserDefaults.standard.set(e.rawValue, forKey: key("style", lang))
-        if e != .off { UserDefaults.standard.set(e.rawValue, forKey: "styleLastOn") }
+    static func setCorrection(_ e: StyleEngine, _ lang: String, _ d: UserDefaults = .standard) {
+        d.set(e.rawValue, forKey: key("style", lang))
+        if e != .off { d.set(e.rawValue, forKey: "styleLastOn") }
     }
     static func stylingOn(_ lang: String) -> Bool { UserDefaults.standard.object(forKey: key("styleButtonOn", lang)) as? Bool ?? true }
     /// once: the global choices become the three slots; Croatian's correction off unless the old Croatian tick was on (it is the HR slot now);
@@ -156,6 +156,64 @@ enum TextMode: String, CaseIterable {
     static var current: TextMode {
         get { TextMode(rawValue: UserDefaults.standard.string(forKey: Slot.key("textMode")) ?? "") ?? .styleCorrect }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: Slot.key("textMode")) }
+    }
+    init(grammar: Bool, style: Bool) { self = grammar ? (style ? .styleCorrect : .correct) : (style ? .style : .plain) }
+    var hasGrammar: Bool { self == .correct || self == .styleCorrect }
+    var hasStyle: Bool { self == .style || self == .styleCorrect }
+}
+
+// VG1a (Marko, 23.12.2026: "stop linking style with grammar correction. I want independent control."): grammar and style are two
+// switches of each language, the two halves of its TextMode. A switch changes its own half of its own language, nothing else.
+enum TextSwitch: String {
+    case grammar, style
+
+    /// what really happens to a take: with no correction model neither half does anything, so both are off
+    static func mode(_ lang: String, _ d: UserDefaults = .standard) -> TextMode {
+        if Slot.correction(lang, d) == .off { return .plain }
+        return TextMode(rawValue: d.string(forKey: Slot.key("textMode", lang)) ?? "") ?? .styleCorrect
+    }
+    func isOn(_ lang: String, _ d: UserDefaults = .standard) -> Bool {
+        let m = TextSwitch.mode(lang, d)
+        return self == .grammar ? m.hasGrammar : m.hasStyle
+    }
+    func set(_ on: Bool, _ lang: String, _ d: UserDefaults = .standard) {
+        let was = TextSwitch.mode(lang, d)
+        let m = self == .grammar ? TextMode(grammar: on, style: was.hasStyle) : TextMode(grammar: was.hasGrammar, style: on)
+        d.set(m.rawValue, forKey: Slot.key("textMode", lang))
+        if m != .plain && Slot.correction(lang, d) == .off { Slot.setCorrection(Slot.lastCorrection, lang, d) }
+    }
+
+    /// --selftest, in a store of its own (never his settings): every switch from every mode, with a model and without one
+    static func selftest() -> [String] {
+        let name = "vox-selftest-" + UUID().uuidString
+        guard let d = UserDefaults(suiteName: name) else { return ["no test store"] }
+        defer { d.removePersistentDomain(forName: name) }
+        var bad: [String] = []
+        for (lang, other) in [("en", "hr"), ("hr", "en")] {
+            for sw in [TextSwitch.grammar, .style] {
+                for from in TextMode.allCases {
+                    for otherMode in TextMode.allCases {
+                        for model in [StyleEngine.haiku, .off] {
+                            d.set(from.rawValue, forKey: Slot.key("textMode", lang)); d.set(model.rawValue, forKey: Slot.key("style", lang))
+                            d.set(otherMode.rawValue, forKey: Slot.key("textMode", other)); d.set("sonnet", forKey: Slot.key("style", other))
+                            let second: TextSwitch = sw == .grammar ? .style : .grammar
+                            let was = sw.isOn(lang, d), secondWas = second.isOn(lang, d)
+                            sw.set(!was, lang, d)
+                            if sw.isOn(lang, d) == was || second.isOn(lang, d) != secondWas
+                                || d.string(forKey: Slot.key("textMode", other)) != otherMode.rawValue || d.string(forKey: Slot.key("style", other)) != "sonnet" {
+                                bad.append("\(sw.rawValue) \(lang) from \(from.rawValue), model \(model.rawValue)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        d.set("haiku", forKey: Slot.key("style", "en")); d.set("style", forKey: Slot.key("textMode", "en"))
+        TextSwitch.grammar.set(true, "en", d)
+        if TextSwitch.mode("en", d) != .styleCorrect { bad.append("style, grammar on: not both") }
+        TextSwitch.grammar.set(false, "en", d)
+        if TextSwitch.mode("en", d) != .style { bad.append("both, grammar off: not style alone") }
+        return bad
     }
 }
 

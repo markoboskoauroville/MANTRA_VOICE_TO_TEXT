@@ -35,8 +35,6 @@
   .row .b{flex:1;min-width:0}
   .row .n{font-size:13.5px;color:var(--ink)}
   .row .d{font-size:11px;color:var(--mu);margin-top:1px}
-  .row.locked .mp-switch{cursor:default;opacity:.75}
-  .lock{font:600 9px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--fa);margin-left:6px}
   .mp-switch{flex:0 0 auto}
   .secs{display:inline-flex;gap:7px;font:600 10.5px var(--mono);margin:0 2px}
   .secs .mp-link{letter-spacing:.04em}
@@ -107,11 +105,11 @@
 <!-- 2. switches -->
 <div class="sec">
   <div class="hd"><span class="mp-label">While dictating</span><span class="kind">switches</span></div>
-  <div class="row" id="rowG"><div class="b"><div class="n">Grammar correction<span class="lock" id="gLock"></span></div>
+  <div class="row"><div class="b"><div class="n">Grammar correction</div>
     <div class="d">Spelling and punctuation fixed before it is typed.</div></div>
     <div class="mp-switch" id="swG" onclick="send('grammar')"></div></div>
   <div class="row"><div class="b"><div class="n">Style correction</div>
-    <div class="d">Also clean sentences, no fillers. Includes grammar.</div></div>
+    <div class="d">Clean sentences, no fillers.</div></div>
     <div class="mp-switch" id="swS" onclick="send('style')"></div></div>
   <div class="row"><div class="b"><div class="n">Cut at pauses</div>
     <div class="d">A pause longer than <span class="secs" id="secs"></span> sends that part at once, saved first: the text comes sooner.</div></div>
@@ -189,9 +187,8 @@ function draw(s){
   var u = $("unlanded");
   if (s.unlanded) { u.style.display="block"; u.className="msg bad"; u.innerHTML='The last dictation did not land. <span class="mini" onclick="send(\'copy_unlanded\')">copy it</span>'; } else u.style.display="none";
   // switches
-  sw("swG", s.grammar || s.style); sw("swS", s.style); sw("swC", s.cut);
+  sw("swG", s.grammar); sw("swS", s.style); sw("swC", s.cut);
   $("secs").innerHTML = [1,2,3,4,5].map(function(n){ return '<a class="mp-link'+(Math.round(s.cut_seconds||2)==n?" here":"")+'" onclick="send(\'cut_seconds\','+n+')">'+n+'</a>'; }).join("") + ' s';
-  $("rowG").classList.toggle("locked", !!s.style); $("gLock").textContent = s.style ? "included in style" : "";
   // actions
   var f = s.fix || {};
   [["fixG","grammar"],["fixS","style"]].forEach(function(p){

@@ -18,7 +18,7 @@ enum SettingsPage {
     /// v100: what a click on the menu-bar item opens, in his browser
     static let settingsURL = URL(string: "http://127.0.0.1:\(FileAPI.port)/settings")!
     /// the page's tabs, in its order; each keeps its own panel layout
-    static let tabs = ["history", "dictate", "engines", "text", "statistics", "settings"]
+    static let tabs = ["history", "dictate", "engines", "grammar", "text", "statistics", "settings"]
     static let actions: [String: String] = [
         "set": "{\"key\", \"value\"}: change one setting (keys: GET /api)",
         "do": "{\"action\", \"value\"?}: an action of the menu-bar panel (the list: GET /debug)",
@@ -74,6 +74,10 @@ enum SettingsPage {
     }
 
     static let switches: [String: (() -> Bool, (Bool) -> Void)] = [
+        "grammar_en": ({ TextSwitch.grammar.isOn("en") }, { TextSwitch.grammar.set($0, "en") }),       // the tab Grammar and Style
+        "style_en": ({ TextSwitch.style.isOn("en") }, { TextSwitch.style.set($0, "en") }),
+        "grammar_hr": ({ TextSwitch.grammar.isOn("hr") }, { TextSwitch.grammar.set($0, "hr") }),
+        "style_hr": ({ TextSwitch.style.isOn("hr") }, { TextSwitch.style.set($0, "hr") }),
         "chirp_lock": ({ ChirpAccounts.locked }, { ChirpAccounts.locked = $0 }),
         "wispr": ({ Wispr.on }, { Wispr.on = $0 }),
         "cut": ({ Chunker.on }, { Chunker.on = $0 }),
