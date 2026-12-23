@@ -345,8 +345,26 @@ final class SettingsWeb: NSObject, WKNavigationDelegate {
     /// v94: a dictation starts: the recording played in this window stops at once (macOS slows the timers of a window out of sight)
     func hush() { web?.evaluateJavaScript("au.pause()", completionHandler: nil) }
 
+    /// v103: Mantra Browser is the window of every app's settings (its bundle id: its front must not count as "his app")
+    static let browserID = "community.auroville.mantrabrowser"
+
+    /// its one contract call (MANTRA_BROWSER README)
+    static func browserCall(tab: String?) -> URL {
+        var c = URLComponents()
+        c.scheme = "mantrabrowser"; c.host = "open"
+        let page = SettingsPage.address + (tab.flatMap { SettingsPage.tabs.contains($0) ? "#" + $0 : nil } ?? "")
+        c.queryItems = [URLQueryItem(name: "address", value: page), URLQueryItem(name: "title", value: "Vox to Txt (Mantra) v\(appVersion)")]
+        return c.url!
+    }
+
     /// tab nil = the one it showed last (the page remembers it)
     func show(tab: String? = nil) {
+        let call = SettingsWeb.browserCall(tab: tab)
+        if NSWorkspace.shared.urlForApplication(toOpen: call) != nil, NSWorkspace.shared.open(call) {
+            win?.orderOut(nil)
+            appendLog("settings page: in Mantra Browser")
+            return
+        }
         if win == nil { build() }
         // the screen it was on may be gone (LESSONS v70)
         if let w = win, !w.isVisible, !Place.onScreen(w.frame) { w.setFrame(SettingsWeb.firstFrame(), display: false); w.center() }

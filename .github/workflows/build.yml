@@ -22,6 +22,8 @@ jobs:
         run: bash .github/ci/no_centre_status.sh
       - name: No floating bar, nothing on hover (v100)
         run: bash .github/ci/no_floating_bar.sh
+      - name: Settings open in Mantra Browser (v103)
+        run: bash .github/ci/mantra_browser.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish

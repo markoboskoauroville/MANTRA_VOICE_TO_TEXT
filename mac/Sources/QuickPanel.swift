@@ -56,7 +56,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// v88: remembers the app he was in; Vox itself and helpers without windows of their own do not count
     static func watchFront() {
         func note(_ app: NSRunningApplication?) {
-            guard let f = app, f.processIdentifier != getpid(), f.activationPolicy == .regular else { return }
+            guard let f = app, f.processIdentifier != getpid(), f.bundleIdentifier != SettingsWeb.browserID, f.activationPolicy == .regular else { return }
             frontApp = f.localizedName; frontPid = f.processIdentifier
         }
         note(NSWorkspace.shared.frontmostApplication)
@@ -126,7 +126,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         guard let p = win, let w = web else { return }
         // the app in front and its box, BEFORE anything of ours can change them
         Correct.capture()
-        if let f = NSWorkspace.shared.frontmostApplication, f.processIdentifier != getpid() {
+        if let f = NSWorkspace.shared.frontmostApplication, f.processIdentifier != getpid(), f.bundleIdentifier != SettingsWeb.browserID {
             QuickPanel.frontApp = f.localizedName; QuickPanel.frontPid = f.processIdentifier
         }
         // where: under the item that was clicked (with two displays the bar is drawn on each: the mouse says which one)
