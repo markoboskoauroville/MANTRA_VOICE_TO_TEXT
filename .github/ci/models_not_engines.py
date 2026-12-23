@@ -27,7 +27,8 @@ for p in page:
     t = p.read_text()
     if p.suffix == ".html":
         t = re.sub(r"<script.*?</script>|<style.*?</style>|<!--.*?-->", "", t, flags=re.S)
-        shown = re.findall(r">([^<]+)<", t) + re.findall(r'(?:data-title|title|aria-label|placeholder)="([^"]*)"', t)
+        tabs = [(re.search(r'data-name="([^"]*)"', m) or re.search(r'data-tab="([^"]*)"', m))[1] for m in re.findall(r'<main [^>]*>', t)]   # the word on the tab
+        shown = tabs + re.findall(r">([^<]+)<", t) + re.findall(r'(?:data-title|title|aria-label|placeholder)="([^"]*)"', t)
     else:
         shown = [s for l in t.splitlines() if l.strip().startswith("s(") for s in re.findall(r'"([^"]*)"', l)[1:4]]
     bad += [f"{p.name} he reads: {s.strip()[:110]}" for s in shown if WORD.search(s)]
