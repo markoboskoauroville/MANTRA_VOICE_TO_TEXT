@@ -211,7 +211,7 @@ enum SettingsPage {
                 "route": Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct",
                 "voice_label": VoiceWords.label,
                 "voice_blocked": VoiceWords.enabled && !(VoiceWords.authorized && VoiceWords.micAllowed),
-                "stats": QuickPanel.recentStats, "live": QuickPanel.state()]
+                "stats": QuickPanel.recentStats, "others": Exclusive.othersState(), "live": QuickPanel.state()]
     }
     /// changes when the page's files change (an update): an open page then loads itself again
     static let stamp: String = {

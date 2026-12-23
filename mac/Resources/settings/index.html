@@ -224,8 +224,13 @@
   </section>
   <section data-panel="app" data-title="App">
    <div class="hint" id="ver"></div>
-   <div class="bs"><button class="b" data-open="update">Check for update</button><button class="b" data-open="window">All settings</button><button class="b" data-do="quit">Quit</button></div>
+   <div class="bs" id="appRow"><button class="b" data-open="update">Check for update</button><button class="b" data-open="window">All settings</button></div>
    <div class="hint" style="margin-top:8px">All settings: import keys, benchmark, test mode.</div>
+  </section>
+  <section data-panel="other" data-title="Use another voice to text">
+   <div class="hint">Starts that program and quits Vox to Txt: one dictation program at a time.</div>
+   <div class="row" data-other-row="wispr"><span class="l">Wispr Flow<small data-other-no="wispr" hidden>not installed on this Mac</small></span><button class="b" data-other="wispr">Use Wispr Flow</button></div>
+   <div class="row" data-other-row="speechify"><span class="l">Speechify<small data-other-no="speechify" hidden>not installed on this Mac</small></span><button class="b" data-other="speechify">Use Speechify</button></div>
   </section>
  </div>
 </div>
@@ -250,6 +255,7 @@ for (const t of tabs) {
   tools.className = "tools"; tools.append(tg, menu); t.prepend(tools);
   P[name] = Panels.init({root: t, page: "vox-dashboard-" + name, layoutUrl: "/api/layout", toggles: tg, menu});
 }
+Panels.quitApp($("appRow"), {className: "b", run: () => act("quit")});
 function showTab() {
   const known = n => tabs.some(t => t.dataset.tab === n);
   let name = location.hash.slice(1);
@@ -317,6 +323,7 @@ for (const e of all("textarea")) {
 }
 for (const e of all("[data-do]")) e.onclick = () => act(e.dataset.do);
 for (const e of all("[data-open]")) e.onclick = () => post("open", {what: e.dataset.open});
+for (const e of all("[data-other]")) e.onclick = () => act("use_other", e.dataset.other);
 for (const e of all("[data-play]")) e.onclick = () => post("play", {which: e.dataset.play});
 addEventListener("pagehide", () => all("textarea").forEach(save));
 
@@ -352,6 +359,10 @@ async function load(force) {
 function draw(s) {
   options = s.options || {}; settings = s.settings;
   drawLive(s.live || {});
+  for (const b of all("[data-other]")) {           // a program not on this Mac is said so, never a dead button
+    const o = (s.others || []).find(x => x.id === b.dataset.other), on = !!o && o.installed;
+    b.hidden = !on; b.closest(".row").querySelector("[data-other-no]").hidden = on;
+  }
   for (const e of all("[data-k]")) {
     const v = s.settings[e.dataset.k], here = document.activeElement === e;
     if (e.matches(".mp-switch")) { e.classList.toggle("on", !!v); e.setAttribute("aria-checked", String(!!v)); }

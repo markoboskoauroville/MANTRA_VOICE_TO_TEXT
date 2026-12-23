@@ -15,6 +15,29 @@ enum Exclusive {
         NSWorkspace.shared.runningApplications.filter { ($0.bundleIdentifier ?? "").hasPrefix(prefix) }
     }
 
+    /// v102 (Marko, 23.12.2026: "add link to other voice to text provider so they can replace vox"): found by bundle id
+    static let others: [(id: String, name: String, bundle: String)] = [
+        ("wispr", "Wispr Flow", "com.electron.wispr-flow"),
+        ("speechify", "Speechify", "com.cliffweitzman.speechifymacagent")]
+
+    static func otherURL(_ bundle: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) }
+
+    static func othersState() -> [[String: Any]] { others.map { ["id": $0.id, "name": $0.name, "installed": otherURL($0.bundle) != nil] } }
+
+    /// the other program is started first; Vox quits only when it did start, so he is never left without dictation
+    static func use(_ id: String) -> String? {
+        guard let o = others.first(where: { $0.id == id }) else { return "no such program" }
+        guard let url = otherURL(o.bundle) else { return "\(o.name) is not installed" }
+        appendLog("exclusive: starting \(o.name) in Vox's place")
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            DispatchQueue.main.async {
+                if let error { appendLog("exclusive: \(o.name) did not start: \(error.localizedDescription)"); Toast.show("\(o.name) did not start", good: false); return }
+                menuBar.quit()
+            }
+        }
+        return nil
+    }
+
     /// At launch: Speechify running means it is asked to quit; still alive after 4 s means force.
     static func start() {
         let running = speechifyApps()

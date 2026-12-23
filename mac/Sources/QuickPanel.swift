@@ -299,10 +299,12 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             guard stripe.recorder.recording else { return "no dictation is running" }
             stripe.togglePause()
         case "update": p.close(); Updater.checkAtStart(delay: 0, manual: true)
-        case "quit":
+        case "quit", "use_other":
             if stripe.recorder.recording || stripe.busy { return "not while a dictation is open" }
             if Retake.job != nil { return "wait, a dictation is still being worked on" }
-            p.close(); menuBar.quit()
+            p.close()
+            if a == "use_other" { return Exclusive.use(value) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { menuBar.quit() }       // v102: the page gets its answer first
         default: return "unknown action \(a)"
         }
         return nil
@@ -552,7 +554,7 @@ enum DebugDoor {
     static let actions = ["open", "close", "toggle", "record", "grammar", "style", "cut", "cut_seconds <1-5>", "retry_history <id>", "fix_grammar", "fix_style", "fix_undo", "type_history <id>",
                           "take_again <id> <engine> <en|hr|auto>", "take_grammar <id> <version>", "take_style <id> <version>", "take_keep <id> <version>",
                           "take_copy <id> <version>", "take_type <id> <version>", "take_undo <id>", "take_test </path/recording.wav>",
-                          "lang <en|hr|auto>", "engine <id>", "mic <uid>", "suggestions", "copy_unlanded", "dictionary", "history", "settings", "pause", "update", "quit"]
+                          "lang <en|hr|auto>", "engine <id>", "mic <uid>", "suggestions", "copy_unlanded", "dictionary", "history", "settings", "pause", "update", "quit", "use_other <wispr|speechify>"]
 
     static func route(_ method: String, _ path: String, _ body: Data, query: String) -> (Int, [String: Any]) {
         let q = Dictionary(query.split(separator: "&").map { kv -> (String, String) in

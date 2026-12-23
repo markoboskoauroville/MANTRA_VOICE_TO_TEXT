@@ -14,6 +14,7 @@
        const P = Panels.init({page: "delivery-board", layoutUrl: "/api/layout", menu: el, toggles: el});
        P.apply()        after you (re)render panels: adds title bars, puts back order, folds, hidden, max
        P.busy()         true while a panel is being dragged (do not re-render then)
+       Panels.quitApp(el, {run})   the "Quit app" button of the app's settings; run() closes the app, false = it could not
        P.reset()        forget the layout; P.fold(id, bool) P.show(id, bool) P.max(id|null) P.state()
    Layout = {cols: {main: [ids]}, folded: [ids], hidden: [ids]} in localStorage "panels:<page>" and, if layoutUrl
    is given, GET <layoutUrl>?page=<page> at start (the server wins when it has one) and POST the same JSON on change. */
@@ -200,5 +201,21 @@ window.Panels = (function () {
     apply();
     return api;
   }
-  return { init };
+  // ---- "Quit app": the one shared button of every app's settings page (Marko, 23.12.2026: "shound have quit in its setting
+  // to close app completly"). The label and the states live here; how to close completely is the app's run(), which returns
+  // false (or throws) when it could not, so the button comes back.
+  function quitApp(host, opt) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = (opt && opt.className) || "pn-quit"; b.dataset.pnQuit = "1";
+    b.textContent = "Quit app"; b.title = "Close the app completely";
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      let ok = false;
+      try { ok = (await opt.run()) !== false; } catch (e) {}
+      if (ok) b.textContent = "Closed"; else b.disabled = false;
+    });
+    host.appendChild(b);
+    return b;
+  }
+  return { init, quitApp };
 })();

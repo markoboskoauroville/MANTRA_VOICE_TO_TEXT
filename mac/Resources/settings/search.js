@@ -58,7 +58,9 @@ var SettingsSearch = (function () {
     s("test", "TEST mode", "Score each dictation against the reference sentence.", "Test", "accuracy stars reference sentence proba", null, ["Test", "statsTest"]),
     s("update", "Check for update", "Look for a newer version.", "App", "version upgrade nadogradnja verzija", ["settings", "[data-open=update]"]),
     s("window", "All settings", "The old window: import keys, benchmark, test mode.", "App", "postavke", ["settings", "[data-open=window]"]),
-    s("quit", "Quit", "Close Vox to Txt.", "App", "exit off izlaz ugasi", ["settings", "[data-do=quit]"])
+    s("quit", "Quit app", "Close Vox to Txt completely.", "App", "exit off quit izlaz ugasi", ["settings", "[data-pn-quit]"]),
+    s("use_wispr", "Use Wispr Flow", "Start Wispr Flow and quit Vox to Txt.", "Use another voice to text", "other provider replace zamijeni diktiranje", ["settings", "[data-other-row=wispr]"]),
+    s("use_speechify", "Use Speechify", "Start Speechify and quit Vox to Txt.", "Use another voice to text", "other provider replace zamijeni diktiranje", ["settings", "[data-other-row=speechify]"])
   ];
   // one letter at a time, so a place in the plain text can be given back as a place in the text shown
   const plain = c => c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace("\u0111", "d");

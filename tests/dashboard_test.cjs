@@ -13,7 +13,7 @@ let fails = 0; const t = (n, ok, x) => { console.log(ok ? 'PASS' : 'FAIL', n, ok
 const opt = (...a) => a.map(([v, t, ok = true]) => ({ v, t, ok }));
 const eng = opt(['groq_v3', 'Groq large-v3 · 0.6 s · ★★★★★'], ['deepgram', 'Deepgram · 1.0 s · ★★★★☆'], ['whisper', 'Whisper · no data yet', false]);
 const modes = opt(['none', 'As spoken'], ['correct', 'Correct'], ['style', 'Style'], ['style_correct', 'Style + Correct']), models = opt(['off', 'None'], ['haiku', 'Claude Haiku (fastest)'], ['sonnet', 'Claude Sonnet'], ['opus', 'Claude Opus (best)']);
-const S = { app: 'x', version: 88, stamp: 'a', state: 'ready', route: 'direct', voice_label: 'Voice activation (start: "Listen", end: "Send")', voice_blocked: false, stats: { today: 12, words: 640, week: 71 },
+const S = { others: [{ id: 'wispr', name: 'Wispr Flow', installed: true }, { id: 'speechify', name: 'Speechify', installed: false }], app: 'x', version: 88, stamp: 'a', state: 'ready', route: 'direct', voice_label: 'Voice activation (start: "Listen", end: "Send")', voice_blocked: false, stats: { today: 12, words: 640, week: 71 },
   providers: [{ name: 'Groq', keys: 3, resting: 1 }, { name: 'Soniox', keys: 0, resting: 0 }],
   settings: { cut: true, chirp_talking: true, corrections: true, suggestions: false, paste: true, click: true, duck: true, sounds: true, frankfurt: false, voice: false, language: 'en', engine_en: 'groq_v3', engine_hr: 'groq_v3', engine_auto: 'deepgram',
     text_en: 'style_correct', text_hr: 'correct', text_auto: 'none', model_en: 'sonnet', model_hr: 'haiku', model_auto: 'off', style_button: 'opus', cut_seconds: 2, chirp_region: 'eu', names: 'Example Name', additions: '', key_en: 'F1', key_hr: 'F2', suggest_model: '', mic: 'm1', speaker: 's1', start_volume: 100, stop_volume: 40 },
@@ -22,7 +22,7 @@ const S = { app: 'x', version: 88, stamp: 'a', state: 'ready', route: 'direct', 
 S.live = { state: 'idle', elapsed: 0, lang: 'en', engine: { id: 'groq_v3', name: 'Groq large-v3' }, route: 'route: direct', hotkeys: 'F1 English · F2 Croatian', grammar: true, style: false, unlanded: true, limit: 6000, chunks: 0,
   fix: { working: false, undo: true, line: 'Fix grammar: done', ok: true, app: 'TextEdit' }, stats: { lines: ['English: example engine', 'Croatian: example engine'] },
   history: [{ id: 'a1', time: '09:46', words: 'example <b>one</b>…', tag: 'typed' }, { id: 'a2', time: '09:44', words: '(no connection)', tag: 'failed', failed: true, retry: true }, { id: 'a3', time: '09:40', words: '(nothing heard)', tag: 'no text', failed: true }] };
-const TABS = { dictate: 'record,dictating,fix', retranscribe: 'takes,again,compare', history: 'recent', engines: 'engines,route', text: 'text,words', statistics: 'stats', settings: 'keys,sound,app' };
+const TABS = { dictate: 'record,dictating,fix', retranscribe: 'takes,again,compare', history: 'recent', engines: 'engines,route', text: 'text,words', statistics: 'stats', settings: 'keys,sound,app,other' };
 // the takes with kept audio, and what the door's take_* actions do to them (Retake.swift)
 const ver = (n, title, text, why = '') => ({ n, title, text, why });
 const T = { t1: { id: 't1', time: '10:02', lang: 'en', again_lang: 'hr', seconds: 2, noisy: true, kept: 0, undo: '', versions: [ver(0, '1. Groq EN', 'we meat at the <b>studio</b> on friday')] },
@@ -166,7 +166,10 @@ const srv = http.createServer((q, r) => {
     await act('undo', '[data-take=take_undo]', 'take_undo', 't1'); T.t1.versions.pop(); T.t1.kept = 0; S.live.take = { ...S.live.take, rev: 10, line: 'undone' }; await beat(); t('  the version is gone', (await txt('#newT')) === T.t1.versions[1].text, await txt('#newT'));
     await p.selectOption('#oldV', '1'); await p.waitForTimeout(50); t('any two versions can be compared', (await txt('#oldT')) === T.t1.versions[1].text, 0);
     await p.click('#takes button:nth-of-type(2)'); await p.waitForTimeout(400); t('a take in Croatian opens with English chosen', (await al()) === 'en', await al()); t('a failed take says why', /no connection/.test(await txt('#oldT')) && await dis('take_grammar') && await dis('take_copy') && !(await dis('take_again')), await txt('#oldT'));
-    await go('settings'); await act('quit', '[data-do=quit]', 'quit');
+    await go('settings'); t('the shared button says Quit app', (await txt('[data-pn-quit]')) === 'Quit app', await txt('[data-pn-quit]'));
+    t('an installed program has its button, a missing one says so', await p.isVisible('[data-other=wispr]') && !(await p.isVisible('[data-other=speechify]')) && await p.isVisible('[data-other-no=speechify]'), 0);
+    await act('use Wispr Flow', '[data-other=wispr]', 'use_other', 'wispr');
+    await act('quit', '[data-pn-quit]', 'quit');
     await go('dictate'); await p.click('[data-k=language] [data-v=hr]'); await did('language', ['set', { key: 'language', value: 'hr' }]);
     await p.click('[data-k=cut_seconds] [data-v="4"]'); await did('pause is a number', ['set', { key: 'cut_seconds', value: 4 }]);
     await go('engines'); t('Chirp 3 region shows the one set', (await p.locator('[data-k=chirp_region] [data-v=eu]').count()) === 1, 0); await p.click('[data-k=chirp_region] [data-v=us]', { timeout: 3000 }); await did('Chirp 3 region', ['set', { key: 'chirp_region', value: 'us' }]);
