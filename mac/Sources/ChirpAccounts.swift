@@ -43,7 +43,7 @@ enum ChirpAccounts {
         if locked { return may.filter { $0 == picked && (trial.contains($0) || used($0) + seconds <= limit) } }
         return may.filter { used($0) + seconds <= limit }
     }
-    static func open(seconds: Double = 0, margin: Double = EnglishRoad.margin) -> [String] {
+    static func open(seconds: Double = 0, margin: Double = ModelRoad.margin) -> [String] {
         order(locked: locked, picked: picked, allowed: allowed, trial: trial, found: Set(found().keys), seconds: seconds, limit: 3600 - margin, used: { used($0) })
     }
     static func entries() -> [KeyEntry] { let f = found(); return open().compactMap { p in f[p].map { KeyEntry(key: $0, title: p) } } }
@@ -73,7 +73,7 @@ enum ChirpAccounts {
     static var line: String {
         guard managed else { return "One imported Google key." }
         let min = allowed.map { "\($0) \(Int((used($0) / 60).rounded(.up))) min" }.joined(separator: ", ")
-        let stop = locked && trial.contains(picked) ? "No stop: the trial credit pays." : "Stops at \(Int((3600 - EnglishRoad.margin) / 60)) minutes a month on each account."
+        let stop = locked && trial.contains(picked) ? "No stop: the trial credit pays." : "Stops at \(Int((3600 - ModelRoad.margin) / 60)) minutes a month on each account."
         return "Sent this month from this Mac: \(min). \(stop)"
     }
 

@@ -53,7 +53,7 @@ final class FilePanel: NSObject {
         pick.bezelStyle = .rounded
         pick.setAccessibilityIdentifier("transcribe-file"); pick.setAccessibilityLabel("Transcribe a file")
         pick.toolTip = "Choose an audio or video file of any length: it is cut into pieces, transcribed in order, and saved beside the file"
-        engine.toolTip = "The engine for the file"
+        engine.toolTip = "The model for the file"
         lang.toolTip = "The language of the file"
         fillEngines()
         for l in ["auto", "en", "hr"] { lang.addItem(withTitle: l == "auto" ? "AUTO" : l.uppercased()); lang.lastItem?.representedObject = l }

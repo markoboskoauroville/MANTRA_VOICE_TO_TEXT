@@ -1,6 +1,6 @@
 #!/bin/zsh
 # MB3 (23.12.2026): on the INSTALLED app, the gear's action opens the settings page in Mantra Browser; without the browser,
-# in Vox's own window. It starts Vox (Coordinator then quits Wispr Flow) and puts back: Vox quit, Wispr Flow running.
+# in Vox's own window. It starts Vox and puts back: Vox quit.
 #   zsh tests/mb3_check.sh <shot folder>
 OUT=${1:?shot folder}; mkdir -p $OUT
 VOX="/Applications/Vox to Txt (Mantra).app"; MB="/Applications/Mantra Browser (Mantra).app"; AWAY=$(mktemp -d)/mb.app
@@ -23,7 +23,7 @@ print(f(json.load(sys.stdin)))' }
 for a in "$MB" "$VOX"; do [ -z "$(pids "$a")" ] || { echo "STOP: ${a:t} is open and it is his; nothing done"; exit 2; }; done
 restore() {
   [ -d $AWAY ] && mv $AWAY "$MB" && $LSR -f "$MB"
-  quit "$MB"; quit "$VOX"; open -g -a "Wispr Flow"
+  quit "$MB"; quit "$VOX"
 }
 trap restore EXIT
 

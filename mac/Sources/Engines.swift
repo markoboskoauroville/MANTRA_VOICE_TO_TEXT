@@ -8,7 +8,7 @@
 // does each is a choice on the stripe, remembered.
 import Foundation
 
-let appVersion = 110
+let appVersion = 111
 let VERSION = appVersion              // the Updater kit reads these two
 let APP_NAME = "Vox to Txt (Mantra)"
 
@@ -41,8 +41,8 @@ enum Slot {
     // surface (menu bar menu, pill, Settings, History) through these; the "current" getters are these with the language chosen now
     static func engine(_ lang: String) -> String {
         let d = UserDefaults.standard
-        var id = d.string(forKey: "engine_" + lang) ?? d.string(forKey: "engine_hr") ?? "assemblyai"
-        if Catalog.byId(id) == nil || (id == "parakeet" && !Ears.serverHere) { id = "assemblyai" }
+        var id = d.string(forKey: "engine_" + lang) ?? d.string(forKey: "engine_hr") ?? Catalog.main
+        if Catalog.byId(id) == nil || (id == "parakeet" && !Ears.serverHere) { id = Catalog.main }
         return id
     }
     static func setEngine(_ id: String, _ lang: String) { UserDefaults.standard.set(id, forKey: "engine_" + lang) }
@@ -147,7 +147,7 @@ enum TextMode: String, CaseIterable {
     }
     var explain: String {
         switch self {
-        case .plain: return "nothing changed: the words exactly as the engine heard them"
+        case .plain: return "nothing changed: the words exactly as the model heard them"
         case .style: return "style only: repetitions and filler words cleaned, short paragraphs; spelling left as it is"
         case .styleCorrect: return "style and correction: both at once"
         case .correct: return "correction only: spelling, grammar, punctuation and misheard words; your wording and order stay"
@@ -349,7 +349,7 @@ enum Hear {
         var r = through(engine, wav, n)
         if case .success(let t) = r {
             if engine.lang == "auto", n.lang == nil, t.range(of: "[čćšžđČĆŠŽĐ]", options: .regularExpression) != nil { n.lang = "hr" }
-            if invented(t) { r = .failure(EngineError("nothing said (the engine heard only \"\(t)\")")) }
+            if invented(t) { r = .failure(EngineError("nothing said (the model heard only \"\(t)\")")) }
         }
         return Heard(result: r, lang: n.lang, used: n.used, route: n.route)
     }

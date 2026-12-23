@@ -57,7 +57,9 @@ enum Catalog {
     /// v28 (Marko, 15.11.2026: "order the engines inside the settings by the quality. At the top are the best ones from our
     /// test and down there are the worst ones"): the test of 15.11.2026, one recording of the reference sentence, three
     /// times per engine: exact and fast first; Soniox and ElevenLabs (paid, not tested) last
-    static let qualityRank = ["assemblyai", "groq_v3", "whisper", "gemini", "google_chirp", "groq_turbo", "cloudflare",
+    /// v111 (Marko, 23.12.2026: "Chirp is the main engine"): the default of every language and the first of every list
+    static let main = "google_chirp"
+    static let qualityRank = ["google_chirp", "assemblyai", "groq_v3", "whisper", "gemini", "groq_turbo", "cloudflare",
                               "deepgram", "speechmatics", "parakeet", "google_v1", "soniox", "elevenlabs"]
     /// every engine of the catalogue, best first (one not in the ranking goes last)
     static func ranked() -> [String] { qualityRank.filter { byId($0) != nil } + all.map(\.id).filter { !qualityRank.contains($0) } }
@@ -68,8 +70,8 @@ enum Catalog {
     }
 
     // TTT's recommended chains (docs/stt-providers.md), the rest after, so every engine has a place
-    static let orderEN = ["assemblyai", "parakeet", "groq_turbo", "cloudflare", "deepgram", "gemini", "speechmatics", "groq_v3", "whisper", "google_chirp", "google_v1", "soniox", "elevenlabs"]
-    static let orderHR = ["assemblyai", "groq_v3", "elevenlabs", "deepgram", "parakeet", "cloudflare", "gemini", "speechmatics", "groq_turbo", "whisper", "google_chirp", "google_v1", "soniox"]
+    static let orderEN = ["google_chirp", "assemblyai", "parakeet", "groq_turbo", "cloudflare", "deepgram", "gemini", "speechmatics", "groq_v3", "whisper", "google_v1", "soniox", "elevenlabs"]
+    static let orderHR = ["google_chirp", "assemblyai", "groq_v3", "elevenlabs", "deepgram", "parakeet", "cloudflare", "gemini", "speechmatics", "groq_turbo", "whisper", "google_v1", "soniox"]
     static func order(_ lang: String) -> [String] { lang == "en" ? orderEN : orderHR }
 
     /// can this engine run now: a local one where it lives, a cloud one with at least one working key
@@ -97,7 +99,7 @@ enum Catalog {
         let l = lang == "auto" ? "hr" : lang
         func speed(_ id: String) -> Double { Stats.median(id, l) ?? (10 + Double(speedRank.firstIndex(of: id) ?? 99)) }
         return all.map(\.id).sorted { a, b in
-            if (a == "assemblyai") != (b == "assemblyai") { return a == "assemblyai" }      // v95 (Marko): AssemblyAI at the top of every choice
+            if (a == main) != (b == main) { return a == main }      // v111 (Marko): Chirp 3 at the top of every choice (v95: AssemblyAI)
             let pa = byId(a)?.paid ?? false, pb = byId(b)?.paid ?? false
             if pa != pb { return !pa }
             let sa = accuracy(a, l)?.pct ?? -1, sb = accuracy(b, l)?.pct ?? -1
@@ -188,7 +190,7 @@ enum Quota {
     /// v104: Chirp's minutes are counted BEFORE each request, one counter for every language; false = the free minutes are over, not sent
     static func reserveChirp(_ seconds: Double, limit: Double? = nil, _ now: Date = Date()) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard let c = Catalog.byId("google_chirp"), used(c, now) + seconds <= (limit ?? c.freeSeconds - EnglishRoad.margin) else { return false }
+        guard let c = Catalog.byId("google_chirp"), used(c, now) + seconds <= (limit ?? c.freeSeconds - ModelRoad.margin) else { return false }
         add(c, seconds: seconds, now); return true
     }
     static func add(_ s: EngineSpec, seconds: Double, _ now: Date = Date()) {
@@ -233,17 +235,17 @@ struct HearEngine: Equatable {
             // v13, once: the choice of v12 and before ("assemblyAuto", "whisperHR", ...) becomes an engine and a language
             if !d.bool(forKey: "v13engines") {
                 d.set(true, forKey: "v13engines")
-                let was = d.string(forKey: "hear") ?? "assemblyAuto"
+                let was = d.string(forKey: "hear") ?? ""
                 let lower = was.lowercased()
                 let lang = lower.hasSuffix("en") ? "en" : lower.hasSuffix("hr") ? "hr" : "auto"
-                let id = lower.hasPrefix("parakeet") ? "parakeet" : lower.hasPrefix("whisper") ? "whisper" : "assemblyai"
+                let id = lower.hasPrefix("parakeet") ? "parakeet" : lower.hasPrefix("whisper") ? "whisper" : lower.hasPrefix("assembly") ? "assemblyai" : Catalog.main
                 d.set(lang, forKey: "hearLang")
                 for l in langs { d.set(id, forKey: "engine_" + l) }
             }
             let lang = d.string(forKey: "hearLang") ?? "auto"
             // v42: AUTO has its own engine slot (engine_auto, seeded from engine_hr); EN and HR each their own
-            // v104: past Chirp's free minutes, in every language, = the next free engine (EnglishRoad)
-            return HearEngine(id: EnglishRoad.engine(Slot.engine(lang), lang: lang), lang: lang)
+            // v104: past Chirp's free minutes, in every language, = the next free engine (ModelRoad)
+            return HearEngine(id: ModelRoad.engine(Slot.engine(lang), lang: lang), lang: lang)
         }
     }
 

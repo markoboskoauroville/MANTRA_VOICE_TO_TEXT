@@ -85,7 +85,7 @@ final class DictionaryWindow: NSObject, NSTableViewDataSource, NSTableViewDelega
         }
         var hint: String {
             switch self {
-            case .words: return "What the engine hears, and how you want it written. Whole words and phrases; the longest phrase wins."
+            case .words: return "What the model hears, and how you want it written. Whole words and phrases; the longest phrase wins."
             case .emails: return "Your correct addresses. A dictated address (\"jana dot novak at example dot com\", or with the at sign heard as a dot) that is close to one of these is written exactly as listed."
             case .names: return "First name and last name as you spell them. A heard pair that sounds like one of these is written with this spelling."
             }

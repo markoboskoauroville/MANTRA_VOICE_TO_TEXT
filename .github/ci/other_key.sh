@@ -5,8 +5,8 @@
 cd "$(dirname "$0")/../../mac/Sources" || exit 1
 bad=0
 fail() { echo "FAIL: $1"; bad=1; }
-KEY=$(sed -n '/private func ownKey(lang: String)/,/^    }/p' main.swift)
-echo "$KEY" | grep -q 'recorder.recording, Stripe.changes(take: now, key: lang)' || fail "ownKey does not ask whether the key is the other language's"
+KEY=$(sed -n '/func keyPressed(lang: String)/,/^    }/p' main.swift)
+echo "$KEY" | grep -q 'recorder.recording, Stripe.changes(take: now, key: lang)' || fail "keyPressed does not ask whether the key is the other language's"
 # the branch of the other key must leave before pressed(), which ends the take (VG1 review: without this line its loss was not seen)
 echo "$KEY" | sed -n '/recorder.recording, Stripe.changes/,/^        }/p' | grep -q '^            return$' || fail "the other language's key goes on to pressed() and ends the take"
 echo "$KEY" | grep -q 'HearEngine.setLang(lang)' || fail "the other key does not set the language"      # setLang changes the take: one_language_road.sh

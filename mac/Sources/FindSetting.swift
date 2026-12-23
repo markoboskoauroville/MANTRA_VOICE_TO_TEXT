@@ -53,7 +53,7 @@ enum SettingsFind {
                 ("a control in the window is named", find("english key").first?.place?.id == "hotkeyEN"),
                 ("a setting of the dashboard only", find("cut at pauses").first.map { $0.place == nil && $0.tab == "dictate" } ?? false),
                 ("nonsense and nothing find none", ids("qqzzx").isEmpty && ids(" ").isEmpty),
-                ("the match is marked", marks("Engine keys", "KEY") == [NSRange(location: 7, length: 3)])]
+                ("the match is marked", marks("Model keys", "KEY") == [NSRange(location: 6, length: 3)])]
     }
 }
 

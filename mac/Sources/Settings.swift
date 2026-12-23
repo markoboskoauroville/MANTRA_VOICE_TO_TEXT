@@ -14,16 +14,16 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     // v13: the engine panel (TTT's): one row per engine, its radio, its free/paid label and minutes, its numbered key
     var cards: [String: [String: EngineCard]] = [:]          // language -> engine id -> card (v17, TTT's two columns)
     var heads: [String: ColumnHead] = [:]
-    let benchButton = NSButton(title: "Benchmark engines", target: nil, action: nil)
+    let benchButton = NSButton(title: "Benchmark models", target: nil, action: nil)
     let benchNote = NSTextField(wrappingLabelWithString: "")
-    let testTick = NSButton(checkboxWithTitle: "TEST: score each take against the reference sentence (speak it, any engine; the stars follow)", target: nil, action: nil)
+    let testTick = NSButton(checkboxWithTitle: "TEST: score each take against the reference sentence (speak it, any model; the stars follow)", target: nil, action: nil)
     let testField = NSTextField()
     // v20: the FRANKFURT switch (the relay on chromium-vm calls the cloud engines; direct stays as the fallback)
-    let frankfurtTick = NSButton(checkboxWithTitle: "FRANKFURT: send the audio to the relay in Frankfurt, which calls the engines (each engine's direct path is the fallback)", target: nil, action: nil)
+    let frankfurtTick = NSButton(checkboxWithTitle: "FRANKFURT: send the audio to the relay in Frankfurt, which calls the models (each model's direct path is the fallback)", target: nil, action: nil)
     let routeHeader = NSTextField(labelWithString: "Route: checking…")
     let frankfurtNote = NSTextField(wrappingLabelWithString: "")
     let anthropicLabel = NSTextField(labelWithString: "")
-    let croatianTick = NSButton(checkboxWithTitle: "Auto correct Croatian takes too (off: Croatian goes in as the engine heard it)", target: nil, action: nil)
+    let croatianTick = NSButton(checkboxWithTitle: "Auto correct Croatian takes too (off: Croatian goes in as the model heard it)", target: nil, action: nil)
     let importResult = NSTextField(wrappingLabelWithString: "")
     // Vox to Txt (Mantra): the model downloaded from here, and a key pasted (never shown again)
     let modelButton = NSButton(title: "", target: nil, action: nil)
@@ -162,7 +162,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         orderPicker.setLabel("BEST FIRST", forSegment: 0); orderPicker.setLabel("BY FAMILY", forSegment: 1)
         orderPicker.selectedSegment = SettingsWindow.byFamily ? 1 : 0
         orderPicker.target = self; orderPicker.action = #selector(orderChanged)
-        orderPicker.setAccessibilityIdentifier("engineOrder"); orderPicker.setAccessibilityLabel("Engine order")
+        orderPicker.setAccessibilityIdentifier("engineOrder"); orderPicker.setAccessibilityLabel("Model order")
         let twoColumns = NSStackView(views: [column("hr", "H", "Croatian"), column("en", "E", "English")])
         twoColumns.orientation = .horizontal; twoColumns.distribution = .fillEqually; twoColumns.spacing = 16; twoColumns.alignment = .top
         fillWidth.append(twoColumns)          // v49: the two columns share the page's whole width
@@ -170,7 +170,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         frankfurtTick.setAccessibilityIdentifier("frankfurt"); frankfurtTick.state = Frankfurt.on ? .on : .off
         frankfurtNote.font = .systemFont(ofSize: 11); frankfurtNote.textColor = Host.muted
         frankfurtNote.preferredMaxLayoutWidth = 780; frankfurtNote.maximumNumberOfLines = 3
-        frankfurtNote.stringValue = "Parakeet and Whisper on this Mac run here; the other eleven engines run in Frankfurt while the relay answers."
+        frankfurtNote.stringValue = "Parakeet and Whisper on this Mac run here; the other eleven models run in Frankfurt while the relay answers."
         testTick.target = self; testTick.action = #selector(testChanged); testTick.setAccessibilityIdentifier("statsTest")
         testField.stringValue = Stats.reference; testField.target = self; testField.action = #selector(testChanged)
         fillWidth.append(testField)
@@ -339,7 +339,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         }
         let enginesTab: [NSView] = [routeHeader,
                                     row([label("Language", bold: true), langRow]),
-                                    row([label("Who writes down what you say, one engine per language (time · stars)", bold: true), orderPicker]),
+                                    row([label("Who writes down what you say, one model per language (time · stars)", bold: true), orderPicker]),
                                     twoColumns, whisperRow!]
         let namesRow = row([label("Names"), namesField]); fillWidth.append(namesRow)
         let textTab: [NSView] = [label("What auto correct and STYLE do", bold: true), modeCol,
@@ -367,7 +367,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         soundTab.append(contentsOf: soundRows)
         let testTab: [NSView] = [label("Benchmark", bold: true), row([benchButton, benchNote]),
                                  label("TEST mode", bold: true), testTick, testField]
-        let tabsContent: [(String, [NSView])] = [("Engines", enginesTab), ("Text", textTab), ("Typing", typingTab),
+        let tabsContent: [(String, [NSView])] = [("Models", enginesTab), ("Text", textTab), ("Typing", typingTab),
                                                  ("Keys", keysTab), ("Sound", soundTab), ("Test", testTab)]
         addTab("History", history.view)           // v34 (Marko, 16.11.2026: "History first, please")
         for (title, views) in tabsContent { addTab(title, page(views)) }
@@ -547,9 +547,9 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     }
 
     func Settings_benchSummary() -> String {
-        guard let d = Bench.stored() else { return "No measurement yet: English % are TTT's of 9.11.2026. The button speaks 12 sentences with the voice and writes each engine's % here." }
+        guard let d = Bench.stored() else { return "No measurement yet: English % are TTT's of 9.11.2026. The button speaks 12 sentences with the voice and writes each model's % here." }
         let n = (d["results"] as? [String: Any])?.count ?? 0, bad = (d["failed"] as? [String: Any])?.count ?? 0
-        return "English % measured \(d["date"] as? String ?? "") with 12 sentences (\(n) engines" + (bad > 0 ? ", \(bad) failed" : "") + "). Croatian % are TTT's of 9.11.2026."
+        return "English % measured \(d["date"] as? String ?? "") with 12 sentences (\(n) models" + (bad > 0 ? ", \(bad) failed" : "") + "). Croatian % are TTT's of 9.11.2026."
     }
     @objc func frankfurtChanged() {
         Frankfurt.on = frankfurtTick.state == .on
@@ -557,7 +557,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         frankfurtNote.stringValue = "checking the relay…"
         DispatchQueue.global().async {
             if Frankfurt.on { Frankfurt.syncKeys() }
-            let t = Frankfurt.on ? Frankfurt.summary() : "off: every engine runs direct"
+            let t = Frankfurt.on ? Frankfurt.summary() : "off: every model runs direct"
             DispatchQueue.main.async { self.frankfurtNote.stringValue = "Parakeet and Whisper on this Mac run here; the other eleven run in Frankfurt while the relay answers. " + t }
         }
     }
@@ -570,7 +570,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     func refreshFrankfurt() {
         paintRoute()
         DispatchQueue.global().async {
-            let t = Frankfurt.on ? Frankfurt.summary() : "off: every engine runs direct"
+            let t = Frankfurt.on ? Frankfurt.summary() : "off: every model runs direct"
             DispatchQueue.main.async { self.frankfurtNote.stringValue = "Parakeet and Whisper on this Mac run here; the other eleven run in Frankfurt while the relay answers. " + t }
         }
     }
@@ -626,7 +626,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         }
         qCorrect.toolTip = "Auto correct after each take, by this Claude (Anthropic), as the TEXT mode says"
         qStyleModel.toolTip = "Fix grammar and style: this Claude first (Opus by default), then Groq if it does not answer"
-        qFrankfurt.toolTip = "On: the cloud engines go through the relay in Frankfurt or direct, whichever was faster lately; the other starts when the first is late. Off: always direct"
+        qFrankfurt.toolTip = "On: the cloud models go through the relay in Frankfurt or direct, whichever was faster lately; the other starts when the first is late. Off: always direct"
         qDetail.font = .systemFont(ofSize: 11); qDetail.textColor = Host.muted; qDetail.lineBreakMode = .byTruncatingTail
         qDetail.setAccessibilityIdentifier("quickModels")
         // v34 (Marko, 16.11.2026: "the switch, macOS switch must become before the title"): switch first, then its word.
@@ -822,7 +822,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         croatianTick.state = Prefs.correctCroatian ? .on : .off      // v42: it is the HR slot's correction
         let h = HearEngine.current
         for (l, byId) in cards {
-            let chosen = UserDefaults.standard.string(forKey: "engine_" + l) ?? "assemblyai"
+            let chosen = UserDefaults.standard.string(forKey: "engine_" + l) ?? Catalog.main
             for (id, c) in byId { c.chosen = id == chosen }
             if let sp = Catalog.byId(chosen) { heads[l]?.engine = sp.short; heads[l]?.pct = String(Stats.tag(chosen, l).dropFirst(3)); heads[l]?.needsDisplay = true }
         }

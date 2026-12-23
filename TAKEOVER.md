@@ -1,3 +1,9 @@
+**VX1, v111, 23.12.2026: WISPR FLOW IS GONE FROM VOX, CHIRP 3 IS THE MAIN MODEL, HE READS "MODEL".** Everything below about Wispr Flow (v104 to v110, VG2) is history: the code is removed.
+- F1 and F2 are Vox's own hot keys again (`keyPressed`), no key filter. `ModelRoad.swift` keeps only the stop at Chirp's free minutes.
+- `Catalog.main` = google_chirp: default of en, hr and auto, first in every list, "main model" on the settings page. Code names, ids, API paths and log lines still say engine.
+- Check: `python3 .github/ci/models_not_engines.py`; `<binary> --main-model` prints the model of each language.
+- Why Vox was gone at 13:28: Speechify was started (Spotlight was open 4 s before) and Coordinator's one-of-three rule quit Vox (~/.mantra/one-of-three.log). What took his inputs at each F1: Macro Recorder's macro "F1 Wispr hands-free" had F1 as its key and every macro run takes the input lock; its trigger is off now, the file is kept.
+
 Install a release: `appinstall --quiet "sh ~/Developer/MANTRA_VOICE_TO_TEXT/tests/quiet.sh" markoboskoauroville/MANTRA_VOICE_TO_TEXT "Vox to Txt (Mantra).app"` (`--dry-run` first checks the zip). It waits for Vox to be quiet and never kills it; no hand-written install script.
 
 **VG2b, v110, 23.12.2026: F2 DURING WISPR FLOW'S ENGLISH TAKE STARTS A CROATIAN TAKE. BUILT (run 51317134381, second try: no Mac runner), INSTALLED, tested live.** Includes VG2a below.

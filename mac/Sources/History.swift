@@ -310,7 +310,7 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         // engine, language, correction model, styling model, and the two checkmarks that decide what the new version gets
         for e in StyleEngine.allCases where e != .off { style.addItem(withTitle: e.title); style.lastItem?.representedObject = e.rawValue }
         for e in StyleButtonEngine.choices { styling.addItem(withTitle: e.title); styling.lastItem?.representedObject = e.rawValue }
-        hear.toolTip = "The engine that hears the stored audio again"
+        hear.toolTip = "The model that hears the stored audio again"
         style.toolTip = "The Claude model that corrects spelling, grammar and misheard words"
         styling.toolTip = "The Claude model that styles the text (repetitions, filler words, order)"
         useCorrection.toolTip = "Correct the new version with the correction model"
@@ -349,7 +349,7 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         pair.orientation = .horizontal; pair.distribution = .fillEqually; pair.spacing = 8
         let grid = NSGridView(views: [
             [label("Language"), hearLang, NSGridCell.emptyContentView],
-            [label("Engine"), hear, NSGridCell.emptyContentView],
+            [label("Model"), hear, NSGridCell.emptyContentView],
             [label("Correction"), style, useCorrection],
             [label("Styling"), styling, useStyling],
             [NSGridCell.emptyContentView, retranscribe, NSGridCell.emptyContentView],
@@ -586,7 +586,7 @@ final class HistoryPane: NSObject, NSTableViewDataSource, NSTableViewDelegate, N
         let picked = r.length > 0 ? (detail.string as NSString).substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines) : ""
         let alert = NSAlert()
         alert.messageText = "Add to the dictionary"
-        alert.informativeText = "What the engine heard, and how it must be written."
+        alert.informativeText = "What the model heard, and how it must be written."
         let heard = NSTextField(frame: NSRect(x: 0, y: 30, width: 320, height: 24)); heard.stringValue = picked; heard.placeholderString = "Heard"
         let written = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24)); written.placeholderString = "Written as"
         let box = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 56)); box.addSubview(heard); box.addSubview(written)

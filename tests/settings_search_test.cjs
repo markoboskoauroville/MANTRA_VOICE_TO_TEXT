@@ -19,7 +19,7 @@ t(`all ${keys.length} settings of the page are in the list`, keys.length > 25 &&
 const tabs = [...html.matchAll(/<main data-tab="([a-z]+)"/g)].map(x => x[1]);
 t('a setting of the page names its tab', S.list.every(e => !e.at || tabs.includes(e.tab)), S.list.filter(e => e.at && !tabs.includes(e.tab)).map(e => e.id));
 const names = [...swift.matchAll(/setAccessibilityIdentifier\("([^"]+)"( \+)?/g)].map(x => [x[1], !!x[2]]);
-const real = id => swift.includes(`"${id}", "`) || names.some(([n, more]) => more ? id.startsWith(n) : id === n), wtabs = ['', 'Engines', 'Text', 'Typing', 'Keys', 'Sound', 'Test'];
+const real = id => swift.includes(`"${id}", "`) || names.some(([n, more]) => more ? id.startsWith(n) : id === n), wtabs = ['', 'Models', 'Text', 'Typing', 'Keys', 'Sound', 'Test'];
 t('every place in the window is there', S.list.every(e => !e.win || (wtabs.includes(e.win[0]) && real(e.win[1]))), S.list.filter(e => e.win && !(wtabs.includes(e.win[0]) && real(e.win[1]))).map(e => e.win));
 t('every setting is somewhere', S.list.every(e => e.at || e.win), 0);
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

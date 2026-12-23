@@ -17,7 +17,6 @@ enum Exclusive {
 
     /// v102 (Marko, 23.12.2026: "add link to other voice to text provider so they can replace vox"): found by bundle id
     static let others: [(id: String, name: String, bundle: String)] = [
-        ("wispr", "Wispr Flow", "com.electron.wispr-flow"),
         ("speechify", "Speechify", "com.cliffweitzman.speechifymacagent")]
 
     static func otherURL(_ bundle: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) }

@@ -187,15 +187,15 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 - F1 English and F2 Croatian (hrvatski) come from `HotKey.hint` / `HotKey.lines`; never write "F1" alone in a text.
 - Live check: `python3 tests/again_live.py /full/noisy.wav 0`. Real keys in the dashboard: click its title bar first (Vox is not made active by System Events), check with `macro where`.
 
-## v110 (23.12.2026): F2 during Wispr Flow's English take (VG2b)
-- F2 ends Wispr's take and starts a Croatian Vox take with the same press; F1 only ends Wispr's take. Check: `.github/ci/f2_under_wispr.sh`.
-- Hook `.key` with userInfo road = wispr = the real key's way. Live: `python3 tests/other_key_live.py <folder> wispr` (own lock, no guard run, Mac idle 60 s, English is heard from the MacBook speakers); `... mode` under guard run = POST /mode in mid take.
+## v111 (23.12.2026): Wispr Flow removed, Chirp 3 the main model
+- Nothing of Wispr Flow is in Vox any more. Default and first model: `Catalog.main` (google_chirp). Texts he reads say model, never engine; ids, API and logs keep engine. Check: `.github/ci/models_not_engines.py`; `<binary> --main-model`.
+- F1 acts strangely or Vox is gone: ~/.mantra/one-of-three.log (Coordinator quits the older dictation app) and ~/.mantra_macro/run_log.jsonl (a macro on the same key).
 
 ## v109 (23.12.2026): the other language's key changes the take (VG1c), one road for the language (VG2a, in v110)
 - While Vox records: the other language's key (F2 in an English take, F1 in a Croatian one) changes the take's language and it goes on; its own key ends it; an AUTO take is ended by any key. The ellipse names the language (EN, HR, AUTO).
 - `Chunker.change(engine)`: the whole take from its first word is cut and sent again in the new language; answers of old pieces are dropped, old pieces still waiting are not sent (VG2a).
 - Set the language ONLY with `HearEngine.setLang` (VG2a): it calls `Chunker.change`, so the page, panel, door, POST /mode and hooks change a running take too. Check: `.github/ci/one_language_road.sh`.
-- Test hook `com.mantra.voicetotext.key` (object en | hr) = a talk key, past Wispr Flow. Live: `guard run --what "Vox language key test" --estimate 45 -- python3 tests/other_key_live.py <private folder>`.
+- Test hook `com.mantra.voicetotext.key` (object en | hr) = a talk key. Live: `guard run --what "Vox language key test" --estimate 45 -- python3 tests/other_key_live.py <private folder>`.
 
 ## v108 (23.12.2026): History holds Retranscribe
 - Settings page: History is the first tab (list with Type / Retry, Transcribe again, Old and new); no Retranscribe tab. Rule `firstTab` in index.html.

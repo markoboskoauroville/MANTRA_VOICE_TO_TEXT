@@ -13,9 +13,9 @@ enum Chain {
         // do that."): only the engine picked runs. Its keys rotate inside Ring (same provider only); a network error or timeout
         // waits 3 s and tries the same engine again, up to 10 times, the status shown; then the take stops and stays in History.
         // v104: the hard stop at Chirp's free minutes, at every piece of a take, in every language (S, 23.12.2026: "never a paid one")
-        let id = EnglishRoad.engine(h.id, lang: h.lang, seconds: seconds)
+        let id = ModelRoad.engine(h.id, lang: h.lang, seconds: seconds)
         if id != h.id { appendLog("engine \(h.id): its free minutes are used up, \(id) writes this one") }
-        guard let spec = Catalog.byId(id) else { return .failure(EngineError("unknown engine \(h.id)")) }
+        guard let spec = Catalog.byId(id) else { return .failure(EngineError("unknown model \(h.id)")) }
         var tries = 0
         let runStart = Date()
         var test = UserDefaults.standard.integer(forKey: "testNetFail")     // test mode: the first N attempts fail as if offline
@@ -79,7 +79,7 @@ enum Chain {
         case "google_chirp": return Adapters.chirp(wav, lang: lang)
         case "soniox": return Adapters.soniox(wav, lang: lang)
         case "elevenlabs": return Adapters.elevenlabs(wav, lang: lang)
-        default: return .failure(EngineError("unknown engine \(s.id)"))
+        default: return .failure(EngineError("unknown model \(s.id)"))
         }
     }
 }

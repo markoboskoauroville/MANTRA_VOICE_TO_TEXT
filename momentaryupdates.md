@@ -533,3 +533,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > work on speeding up ... this chirp thing. Vox engine on my Mac. I want it to be as fast as possible. This is too slow and unacceptable. (22.12.2026)
 
 - **Status:** v98 installed, first slice (queue CS1): Chirp 3 in Europe instead of the US (a setting), token and connection ready at key down. v99 (CS2): each sentence is sent at its pause while he talks; a request that stands still is asked again on another connection.
+
+## 23.12.2026, 13:29 (dictated; queue VX1, v111)
+
+> My application Vox to text is destroyed with all the latest updates. When I press F1 to dictate, marko Worker quickly disables my screen, my inputs, and then it disappears. Then I'm not sure what's going on. I'm transcribing or not transcribing? The only thing I did, I switched off this Whisper Flow, and I think Whisper Flow and counting his time is totally breaking things up. Please remove Whisper Flow from my application. Chirp is the main engine. Rename engine to models because it's much easier to understand.

@@ -103,7 +103,7 @@ enum Frankfurt {
 
     /// one line for ⚙: what the relay is and how many keys it holds
     static func summary() -> String {
-        guard reachable(force: true) else { return "relay does not answer: every engine runs direct" }
+        guard reachable(force: true) else { return "relay does not answer: every model runs direct" }
         let r = call(Adapters.request(base + "/status", method: "GET"), timeout: 6)
         let rs = (json(r.data)["rings"] as? [String: Any]) ?? [:]
         let ready = rs.values.filter { (($0 as? [String: Any])?["keys"] as? Int ?? 0) > 0 }.count

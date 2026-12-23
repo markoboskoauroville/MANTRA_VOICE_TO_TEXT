@@ -220,7 +220,7 @@ enum Stamped {
                         return (trim(t), sentences(toks))
                     }
                 }
-                if status == "error" { return .fail(Failure(status: 400, body: "{\"error\": \"engine error\"}", headers: [:])) }
+                if status == "error" { return .fail(Failure(status: 400, body: "{\"error\": \"model error\"}", headers: [:])) }
             }
             return .fail(Failure(status: 504, body: "Soniox did not finish within 4 minutes", headers: [:]))
         }

@@ -281,7 +281,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             guard HearEngine.langs.contains(v) else { return "language is en, hr or auto" }
             HearEngine.setLang(v); changed()
         case "engine":
-            guard let s = Catalog.byId(v) else { return "unknown engine \(v)" }
+            guard let s = Catalog.byId(v) else { return "unknown model \(v)" }
             guard Catalog.available(s) else { return "\(s.short) has no key or is not on this Mac" }
             HearEngine.setEngine(v); appendLog("engine chosen in the panel: \(v) for \(HearEngine.current.lang)"); changed()
         case "mic":
@@ -545,7 +545,7 @@ enum DebugDoor {
     static let actions = ["open", "close", "toggle", "record", "grammar", "style", "cut", "cut_seconds <1-5>", "retry_history <id>", "fix_grammar", "fix_style", "fix_undo", "type_history <id>",
                           "take_again <id> <engine> <en|hr|auto>", "take_grammar <id> <version>", "take_style <id> <version>", "take_keep <id> <version>",
                           "take_copy <id> <version>", "take_type <id> <version>", "take_undo <id>", "take_test </path/recording.wav>",
-                          "lang <en|hr|auto>", "engine <id>", "mic <uid>", "suggestions", "copy_unlanded", "dictionary", "history", "settings", "pause", "update", "quit", "use_other <wispr|speechify>"]
+                          "lang <en|hr|auto>", "engine <id>", "mic <uid>", "suggestions", "copy_unlanded", "dictionary", "history", "settings", "pause", "update", "quit", "use_other <speechify>"]
 
     static func route(_ method: String, _ path: String, _ body: Data, query: String) -> (Int, [String: Any]) {
         let q = Dictionary(query.split(separator: "&").map { kv -> (String, String) in

@@ -24,8 +24,8 @@ jobs:
         run: bash .github/ci/no_floating_bar.sh
       - name: Settings open in Mantra Browser (v103)
         run: bash .github/ci/mantra_browser.sh
-      - name: F1 is Control+Command to Wispr (v106)
-        run: bash .github/ci/wispr_chord.sh
+      - name: Wispr Flow is gone, he reads model, Chirp 3 is the main one (v111)
+        run: python3 .github/ci/models_not_engines.py
       - name: A take that lands nowhere is shown in the note (v107)
         run: bash .github/ci/lost_note.sh
       - name: The settings page opens on History, its first tab (v108)
@@ -38,8 +38,6 @@ jobs:
         run: bash .github/ci/grammar_style.sh
       - name: One road for the language, it reaches the running take (VG2a)
         run: bash .github/ci/one_language_road.sh
-      - name: F2 during Wispr's take starts a Croatian take (VG2b)
-        run: bash .github/ci/f2_under_wispr.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish
@@ -47,6 +45,12 @@ jobs:
         run: |
           BIN=$(ls "mac/build/$APP.app/Contents/MacOS/"* | head -1)
           "$BIN" --selftest
+      - name: Fresh preferences choose Chirp 3 (v111)
+        run: |
+          BIN=$(ls "mac/build/$APP.app/Contents/MacOS/"* | head -1)
+          defaults delete com.mantra.voicetotext 2>/dev/null || true
+          "$BIN" --main-model | tee "$RUNNER_TEMP/main.txt"
+          [ "$(cat "$RUNNER_TEMP/main.txt")" = "en google_chirp hr google_chirp auto google_chirp" ] || { echo "FAIL: the default is not Chirp 3"; exit 1; }
       - name: A wrong option never starts the app (v81)
         run: |
           BIN=$(ls "mac/build/$APP.app/Contents/MacOS/"* | head -1)

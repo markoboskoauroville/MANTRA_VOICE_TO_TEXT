@@ -339,12 +339,12 @@ enum FileJobs {
     static func cli(_ args: [String]) -> Int32 {
         guard let i = args.firstIndex(of: "--transcribe-file"), i + 1 < args.count else { return 2 }
         let rest = Array(args[(i + 1)...]).filter { !$0.hasPrefix("--") }
-        guard let p = rest.first else { print("usage: --transcribe-file <path> [engine] [lang]"); return 2 }
+        guard let p = rest.first else { print("usage: --transcribe-file <path> [model] [lang]"); return 2 }
         let path = URL(fileURLWithPath: (p as NSString).expandingTildeInPath).standardizedFileURL.path
         guard FileManager.default.fileExists(atPath: path) else { print("no such file: \(path)"); return 2 }
         let engineId = rest.count > 1 ? rest[1] : HearEngine.current.id
         let lang = rest.count > 2 ? rest[2] : "auto"
-        guard Catalog.byId(engineId) != nil else { print("unknown engine \(engineId): " + Catalog.all.map(\.id).joined(separator: ", ")); return 2 }
+        guard Catalog.byId(engineId) != nil else { print("unknown model \(engineId): " + Catalog.all.map(\.id).joined(separator: ", ")); return 2 }
         guard HearEngine.langs.contains(lang) else { print("language is en, hr or auto"); return 2 }
         // the running app first
         let base = "http://127.0.0.1:\(FileAPI.port)"
@@ -499,8 +499,8 @@ enum FileAPI {
                  "piece_seconds": Int(FileJobs.pieceSeconds(s)),
                  // v26 (for Talk Mode's engine panel): which language uses it, and what is known about its credit,
                  // all from this Mac's own records (no provider is asked)
-                 "selected_en": (UserDefaults.standard.string(forKey: "engine_en") ?? "assemblyai") == s.id,
-                 "selected_hr": (UserDefaults.standard.string(forKey: "engine_hr") ?? "assemblyai") == s.id,
+                 "selected_en": (UserDefaults.standard.string(forKey: "engine_en") ?? Catalog.main) == s.id,
+                 "selected_hr": (UserDefaults.standard.string(forKey: "engine_hr") ?? Catalog.main) == s.id,
                  "credit": credit(s)]
             }
             return (200, ["engines": list, "languages": HearEngine.langs, "test": ["on": Stats.testOn, "reference": Stats.reference]])
@@ -518,7 +518,7 @@ enum FileAPI {
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else { return (400, ["error": "no such file: \(path)"]) }
             let eid = (b["engine"] as? String) ?? HearEngine.current.id
             let lang = (b["language"] as? String) ?? "auto"
-            guard Catalog.byId(eid) != nil else { return (400, ["error": "unknown engine \(eid): GET /engines"]) }
+            guard Catalog.byId(eid) != nil else { return (400, ["error": "unknown model \(eid): GET /engines"]) }
             guard HearEngine.langs.contains(lang) else { return (400, ["error": "language is en, hr or auto"]) }
             let j = FileJobs.start(path: path, engine: HearEngine(id: eid, lang: lang))
             FileJobs.present(j)
@@ -548,7 +548,7 @@ enum FileAPI {
     /// {"id", "lang": en|hr} sets the engine of that language, exactly as a card clicked in Settings does (engine_<lang>).
     static func select(_ body: Data) -> (Int, [String: Any]) {
         guard let b = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let id = b["id"] as? String,
-              let s = Catalog.byId(id) else { return (400, ["error": "send {\"id\": engine id, \"lang\": \"en\"|\"hr\"}: GET /engines"]) }
+              let s = Catalog.byId(id) else { return (400, ["error": "send {\"id\": model id, \"lang\": \"en\"|\"hr\"}: GET /engines"]) }
         var lang = (b["lang"] as? String) ?? "en"
         if lang == "auto" { lang = "hr" }
         guard lang == "en" || lang == "hr" else { return (400, ["error": "lang is en or hr"]) }
@@ -570,7 +570,7 @@ enum FileAPI {
         guard HearEngine.langs.contains(lang) else { return (400, ["error": "lang is en, hr or auto"]) }
         guard body.count > 44 else { return (400, ["error": "send the audio (WAV) as the body"]) }
         var id = UserDefaults.standard.string(forKey: "engine_" + lang) ?? HearEngine.current.id
-        if Catalog.byId(id) == nil || (id == "parakeet" && !Ears.serverHere) { id = "assemblyai" }
+        if Catalog.byId(id) == nil || (id == "parakeet" && !Ears.serverHere) { id = Catalog.main }
         let e = HearEngine(id: id, lang: lang)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("api-hear-\(UUID().uuidString).wav")
         do { try body.write(to: url) } catch { return (500, ["error": "cannot write the audio: \(error.localizedDescription)"]) }

@@ -207,7 +207,7 @@ enum Adapters {
                     let tr = call(request("https://api.soniox.com/v1/transcriptions/\(id)/transcript", method: "GET", headers: auth), timeout: 30)
                     return .from(tr) { json($0)["text"] as? String }
                 }
-                if status == "error" { return .fail(Failure(status: 400, body: "{\"error\": \"engine error\"}", headers: [:])) }
+                if status == "error" { return .fail(Failure(status: 400, body: "{\"error\": \"model error\"}", headers: [:])) }
             }
             return .fail(Failure(status: 504, body: "Soniox did not finish within 2 minutes", headers: [:]))
         }

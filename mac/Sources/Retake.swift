@@ -93,7 +93,7 @@ enum Retake {
     }
 
     private static func again(_ id: String, engine: String, lang: String) -> String? {
-        guard let s = Catalog.byId(engine) else { return "no such engine" }
+        guard let s = Catalog.byId(engine) else { return "no such model" }
         guard Catalog.available(s) else { return "\(s.short) has no key or is not on this Mac" }
         guard HearEngine.langs.contains(lang) else { return "language is en, hr or auto" }
         guard History.hasAudio(id) else { return "that dictation has no audio any more (audio is kept one day)" }

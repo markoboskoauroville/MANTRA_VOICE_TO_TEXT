@@ -111,10 +111,9 @@ final class Stripe: NSObject {
         // A press from outside (tests, and any later remote control): the distributed notification
         // com.mantra.voicetotext.press does what the hotkey does; ".escape" what Esc does.
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".press"), object: nil, queue: .main) { [weak self] _ in self?.pressed() }
-        // VG1c test hook: a talk key pressed (object en | hr), past Wispr Flow: the take is Vox's own.
-        // VG2b: userInfo road = wispr: the way of the real key, Wispr Flow included
+        // VG1c test hook: a talk key pressed (object en | hr).
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".key"), object: nil, queue: .main) { [weak self] n in
-            if let l = n.object as? String, ["en", "hr"].contains(l) { n.userInfo?["road"] as? String == "wispr" ? self?.keyPressed(lang: l) : self?.ownKey(lang: l) }
+            if let l = n.object as? String, ["en", "hr"].contains(l) { self?.keyPressed(lang: l) }
         }
         // v15: a build quits the running copy and opens the new one (MANTRA_MANIFEST swift-apps.md); never while it listens or
         // writes down, so no take is lost
@@ -262,37 +261,28 @@ final class Stripe: NSObject {
     // MARK: the hotkey
 
     /// v16: F1 (and Esc) go back to the system, at quit and when Speechify takes over
-    func releaseKeys() { EnglishKey.disarm(); hotkey = nil; hotkeyHR = nil; escape = nil; appendLog("F1 and F2 released") }
+    func releaseKeys() { hotkey = nil; hotkeyHR = nil; escape = nil; appendLog("F1 and F2 released") }
 
     func bindHotkey() {
         hotkey = nil
         let code = HotKey.keys.first { $0.0 == HotKey.chosen }?.1 ?? UInt32(kVK_F1)
         // v47 (Marko, 17.11.2026: "F1 is English, F2 is Croatian by default."): F1 starts an English take ALWAYS, F2 a Croatian
         // one ALWAYS (AUTO is only a menu choice and never used by the keys); each take uses its language's own slot. While a take records its own key
-        // ends it and the other language's key changes its language (VG1c, ownKey).
+        // ends it and the other language's key changes its language (VG1c, keyPressed).
         hotkey = HotKey(code: code, id: 1) { [weak self] in self?.keyPressed(lang: "en") }
         if hotkey == nil { say("\(HotKey.chosen) is taken by another app: ⚙ to choose another", Ink.red) }
-        var filtered: [(code: UInt32, fire: () -> Void)] = [(code, { [weak self] in self?.keyPressed(lang: "en") })]      // v106: ahead of Wispr's key filter
         hotkeyHR = nil
         if HotKey.chosenHR != HotKey.chosen, let c2 = HotKey.keys.first(where: { $0.0 == HotKey.chosenHR })?.1 {
             hotkeyHR = HotKey(code: c2, id: 3) { [weak self] in self?.keyPressed(lang: "hr") }
             if hotkeyHR == nil { appendLog("\(HotKey.chosenHR) (Croatian key) is taken by another app") }
-            filtered.append((c2, { [weak self] in self?.keyPressed(lang: "hr") }))      // VG2b: F2 too, it must arrive while Wispr listens
         }
-        EnglishKey.arm(filtered)
-    }
-
-    func keyPressed(lang: String) {
-        // v104: the English key is Wispr Flow's while it has free words; else (or when its microphone stays off) Vox records
-        if !recorder.recording && !busy && !goPending, Wispr.press(english: lang == "en", fallback: { [weak self] in self?.ownKey(lang: lang) }) { return }
-        ownKey(lang: lang)
     }
 
     /// VG1c (Marko, 23.12.2026: "If I make a mistake, I can press F2 in the middle of dictation to change language to Croatian"):
     /// is this key, pressed while a take records, the OTHER language's? An AUTO take has no other language: any key ends it.
     static func changes(take: String, key: String) -> Bool { take != "auto" && take != key }
 
-    private func ownKey(lang: String) {
+    func keyPressed(lang: String) {
         let now = HearEngine.current.lang
         if recorder.recording, Stripe.changes(take: now, key: lang) {
             appendLog("key: the take goes on in \(lang), it was \(now)")
@@ -370,7 +360,7 @@ final class Stripe: NSObject {
         let lang = HearEngine.current.lang, cur = HearEngine.current.id
         let l = lang == "auto" ? "hr" : lang
         var out: [NSMenuItem] = []
-        let head = NSMenuItem(title: "Engine for " + lang.uppercased() + ", most accurate first", action: nil, keyEquivalent: "")
+        let head = NSMenuItem(title: "Model for " + lang.uppercased() + ", most accurate first", action: nil, keyEquivalent: "")
         head.isEnabled = false; out.append(head); out.append(.separator())
         for id in Catalog.menuOrder(lang) {
             guard let s = Catalog.byId(id) else { continue }
@@ -826,7 +816,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let l = SystemAudioLive.shared
             appendLog(inputChanged ? "system input: \(l.input?.name ?? "none")" : "system output: \(l.output?.name ?? "none")")
         }
-        Wispr.start()                // v104: Wispr Flow beside Vox while it is the English engine
         Exclusive.start()            // v16: Speechify closed at start; closes this app when Speechify opens
         Stats.seedOnce()             // v24: speed and quality in the engine names; the live test of 15.11.2026 goes in once
         Stats.seed28()               // v28: the engine test of 15.11.2026 (11 engines, 3 takes each)
@@ -838,7 +827,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // closing a window leaves the app ON; the star's open (a reopen) opens the settings page (v100)
-    func applicationWillTerminate(_ n: Notification) { Wispr.stop(); stripe.releaseKeys(); Duck.up(force: true); TakeMark.set(false); LocalModel.stop() }
+    func applicationWillTerminate(_ n: Notification) { stripe.releaseKeys(); Duck.up(force: true); TakeMark.set(false); LocalModel.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         MenuDisplay.shared.openPage()
@@ -936,11 +925,11 @@ if CommandLine.arguments.contains("--transcribe-file") { exit(FileJobs.cli(Comma
 if let i = CommandLine.arguments.firstIndex(of: "--hear") {
     let a = CommandLine.arguments
     func refuse(_ why: String) -> Never {
-        FileHandle.standardError.write(Data("--hear: \(why)\nusage: --hear <engine id> <audio file> [en|hr|auto] [--only]\nengine ids: \(Catalog.all.map(\.id).joined(separator: ", "))\nNothing was started.\n".utf8))
+        FileHandle.standardError.write(Data("--hear: \(why)\nusage: --hear <model id> <audio file> [en|hr|auto] [--only]\nmodel ids: \(Catalog.all.map(\.id).joined(separator: ", "))\nNothing was started.\n".utf8))
         exit(2)
     }
-    guard i + 2 < a.count else { refuse("an engine id and an audio file are needed") }
-    guard Catalog.byId(a[i + 1]) != nil else { refuse("\"\(a[i + 1])\" is not an engine id") }
+    guard i + 2 < a.count else { refuse("a model id and an audio file are needed") }
+    guard Catalog.byId(a[i + 1]) != nil else { refuse("\"\(a[i + 1])\" is not a model id") }
     guard FileManager.default.fileExists(atPath: a[i + 2]) else { refuse("no file at \(a[i + 2])") }
     var lang = "en"
     if i + 3 < a.count, !a[i + 3].hasPrefix("-") {
@@ -968,6 +957,10 @@ if let i = CommandLine.arguments.firstIndex(of: "--hear") {
         DistributedNotificationCenter.default().postNotificationName(.init("com.mantra.voicetotext.toast"), object: Toast.line(e, seconds: Date().timeIntervalSince(t0), route: said?.route ?? note.route), userInfo: nil, deliverImmediately: true)
     }
     exit(0)
+}
+// v111: `--main-model`: the model each language uses with these preferences; the CI asks it with fresh ones (Marko: Chirp is the main one)
+if CommandLine.arguments.contains("--main-model") {
+    print(HearEngine.langs.map { "\($0) \(Slot.engine($0))" }.joined(separator: " ")); exit(0)
 }
 // v66: `--selftest`: the STYLE rules without the network, run by the CI after the build (exit 1 on any failure)
 if CommandLine.arguments.contains("--selftest") {
@@ -1113,10 +1106,9 @@ if CommandLine.arguments.contains("--selftest") {
     t("keys: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") })
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in ChirpAccounts.selfTests() { t("chirp account: " + name, ok) }       // v104
-    for (name, ok) in EnglishRoad.selfTests() { t("english road: " + name, ok) }       // v104
+    for (name, ok) in ModelRoad.selfTests() { t("model road: " + name, ok) }       // v104
     for (name, ok) in LostNote.selfTests() { t("note: " + name, ok) }       // v107
     for (name, ok) in TextTarget.aimTests() { t("where a take goes: " + name, ok) }       // v107
-    for (name, ok) in EnglishKey.selfTests() { t("english key: " + name, ok) }       // v106
     for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
@@ -1323,7 +1315,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--chunk-test"), i + 1 < Command
     let a = CommandLine.arguments
     let eng = i + 2 < a.count ? a[i + 2] : Slot.engine("en")
     let lang = i + 3 < a.count ? a[i + 3] : "en"
-    guard Catalog.byId(eng) != nil, HearEngine.langs.contains(lang) else { print("engine ids: " + Catalog.all.map(\.id).joined(separator: ", ")); exit(2) }
+    guard Catalog.byId(eng) != nil, HearEngine.langs.contains(lang) else { print("model ids: " + Catalog.all.map(\.id).joined(separator: ", ")); exit(2) }
     exit(Chunker.test(URL(fileURLWithPath: a[i + 1]), engine: HearEngine(id: eng, lang: lang), only: a.contains("--only")))       // --only: the pieces alone, one transcription
 }
 

@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""v109 live: guard run --what "Vox language key test" --estimate 45 -- python3 tests/other_key_live.py <private scratch folder> [key|mode|wispr]
-key (default): below. mode (VG2b): the language is changed once by POST /mode instead of the F2 hook. wispr (VG2b, WITHOUT guard run: it takes
-its own lock with keys "pass", else Wispr's keys are swallowed): F1 the way of the real key, Wispr Flow writes English from the MacBook
-speakers, F2 ends it and a Croatian take of Vox starts at once; needs a Mac nobody touches (IDLE=60).
-A Croatian voice (say, Lana) goes silently into Vox through BlackHole. The take is started by the F1 hook (English), the F2 hook comes
-in the middle, the F2 hook again ends it. TextEdit (a file of this test) gets the words. No key is sent; Wispr Flow is used only by wispr.
+"""v109 live: guard run --what "Vox language key test" --estimate 45 -- python3 tests/other_key_live.py <private scratch folder> [key|mode]
+key (default): below. mode (VG2b): the language is changed once by POST /mode instead of the F2 hook.
+in the middle, the F2 hook again ends it. TextEdit (a file of this test) gets the words. No key is sent.
 Input device, language, clipboard, front app and History come back as found."""
 import subprocess, sys, time, os, json, glob, shutil, re, urllib.request
 import AppKit, Quartz
@@ -27,8 +24,6 @@ def on():      # 503 = its main thread is busy (the microphone opens for up to 2
     raise SystemExit("STOP: Vox stays busy")
 def hook(n, o=None, u=None): AppKit.NSDistributedNotificationCenter.defaultCenter().postNotificationName_object_userInfo_deliverImmediately_(f"{DOM}.{n}", o, u, True)
 def post(u, d): return json.load(urllib.request.urlopen(urllib.request.Request(u, json.dumps(d).encode(), {"Content-Type": "application/json"}), timeout=5))
-def wmic(): return sh("python3", os.path.join(HERE, "wispr_mic.py")) == "1"
-LOCK = {"owner": f"f2-wispr-{os.getpid()}", "pid": os.getpid(), "text": "Vox F2 during Wispr test", "seconds": 80, "keys": "pass", "idle": 60, "max_hold": 120, "dim": False}
 def check(n, ok, more=""):
     global bad; print("PASS" if ok else "FAIL", n, more); bad += not ok
 def wait(f, s):
@@ -47,11 +42,6 @@ def log():
     with open(LOG, "rb") as f: f.seek(start); return f.read().decode(errors="replace")
 doc = lambda: sh("osascript", "-e", 'tell application "TextEdit" to get text of document "otherkey.txt"')
 if get("/health")["version"] < (109 if HOW == "key" else 110): sys.exit("STOP: too old")
-if HOW == "wispr":
-    idle = int(re.search(r'"HIDIdleTime" = (\d+)', sh("ioreg", "-c", "IOHIDSystem"))[1]) / 1e9
-    if idle < float(os.environ.get("IDLE", 60)): sys.exit(f"STOP: Marko is at the Mac ({idle:.0f} s)")
-    if wmic(): sys.exit("STOP: Wispr Flow listens")
-    if not get("/api/state")["english"]["wispr"]: sys.exit("STOP: Wispr Flow is not the English engine now")
 if on() or get("/api/state")["live"]["state"] != "idle": sys.exit("STOP: a dictation is open")
 ids = subprocess.run(["say", "-a", "?"], capture_output=True, text=True); dev = re.search(r"(\d+) BlackHole 2ch", ids.stdout + ids.stderr)[1]
 lang = get("/api/state")["settings"]["language"]; old = set(os.listdir(H))
@@ -59,27 +49,10 @@ r = subprocess.run(["defaults", "read", DOM, "inputDevice"], capture_output=True
 pb = AppKit.NSPasteboard.generalPasteboard()
 kept = [{t: i.dataForType_(t) for t in i.types()} for i in (pb.pasteboardItems() or [])]
 his = WS.frontmostApplication(); had = any(a.localizedName() == "TextEdit" for a in WS.runningApplications()); voice = None
-class Done(Exception): pass
 try:
     sh("defaults", "write", DOM, "inputDevice", "BlackHole2ch_UID")
     open(F, "w").close(); sh("open", "-a", "TextEdit", F); wait(lambda: front() == "TextEdit", 5); spin(.8)
     if front() != "TextEdit": sys.exit("STOP: TextEdit is not in front")
-    if HOW == "wispr":
-        print("lock", str(post("http://127.0.0.1:8829/lock", LOCK))[:120]); road = {"road": "wispr"}
-        hook("key", "en", road)
-        if not wait(wmic, 4): sys.exit("STOP: Wispr Flow's microphone did not go on")
-        check("Vox does not record while Wispr listens", not on()); spin(.4)
-        subprocess.run(["ffmpeg", "-v", "error", "-i", os.path.join(HERE, "../windows/test/en-test.wav"), "-f", "audiotoolbox", "-audio_device_index", os.environ.get("DEV", "8"), "-"], timeout=20); spin(.4)
-        t0 = time.time(); hook("key", "hr", road)
-        check("Vox's microphone is open after F2", wait(lambda: "seq: mic open" in log(), 6), f"{time.time() - t0:.2f} s"); check("Vox records", on())
-        check("Wispr's microphone is off", wait(lambda: not wmic(), 3), f"{time.time() - t0:.2f} s")
-        voice = subprocess.Popen(["say", "-v", "Lana", "-a", dev, SAID]); spin(3)
-        check("log: the take is HR from its start", "indicator: language HR" in log() and "indicator: language EN" not in log()); check("the ellipse stands there", ellipse("ellipse_wispr_hr.png"))
-        voice.wait(timeout=40); spin(.7); check("Wispr stays off", not wmic()); before = doc()
-        hook("key", "hr", road); check("F2 again ends the Croatian take", wait(lambda: not on(), 4))
-        text = wait(lambda: doc() if "gradu" in doc().lower() else None, 30) or doc()
-        check("Wispr's English words stand there before the Croatian ones", bool(before.strip()) and text.startswith(before.strip()), repr(before))
-        check("the whole Croatian text follows", all(w in text.lower() for w in WANT), repr(text)); raise Done
     hook("key", "en")
     if not wait(lambda: "seq: mic open" in log(), 6) or not on(): sys.exit("STOP: the take did not start")
     spin(.5); voice = subprocess.Popen(["say", "-v", "Lana", "-a", dev, SAID])
@@ -92,11 +65,8 @@ try:
     hook("key", "hr"); check("F2 again ends it", wait(lambda: not on(), 4))
     text = wait(lambda: doc(), 30) or ""; spin(1); text = doc()
     check("the text in TextEdit is the whole Croatian text", all(w in text.lower() for w in WANT), repr(text))
-except Done: pass
 finally:
     if voice and voice.poll() is None: voice.kill()
-    if HOW == "wispr":
-        if wmic(): sh("open", "-g", "wispr-flow://stop-hands-free")
     if on(): hook("escape")
     sh("defaults", "write", DOM, "inputDevice", mic) if mic else sh("defaults", "delete", DOM, "inputDevice")
     hook("mode", None, {"lang": lang}); spin(.5)
@@ -113,7 +83,6 @@ finally:
     sh("osascript", "-e", 'tell application "TextEdit" to if exists document "otherkey.txt" then close document "otherkey.txt" saving no')
     if not had: sh("osascript", "-e", 'tell application "TextEdit" to quit')
     his.activateWithOptions_(2)
-    if HOW == "wispr": post("http://127.0.0.1:8829/unlock", {"owner": LOCK["owner"]})
-    print("--- log"); print("\n".join(l for l in log().splitlines() if re.search(r"key:|wispr|chunks:|indicator: language|engine |heard \(", l)))
+    print("--- log"); print("\n".join(l for l in log().splitlines() if re.search(r"key:|chunks:|indicator: language|engine |heard \(", l)))
 check("the language is as found", get("/api/state")["settings"]["language"] == lang, lang)
 print("PASS: all" if not bad else f"FAIL: {bad}"); sys.exit(bool(bad))

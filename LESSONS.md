@@ -1,5 +1,9 @@
 # Lessons
 
+## v111 (23.12.2026): a helper program taken out again
+- A key can have a second owner outside the app: when F1 misbehaves, read ~/.mantra_macro/run_log.jsonl (trigger_fired) and ~/.mantra/one-of-three.log before the app's own code. A feature that adds a macro for a key takes it away when it goes.
+- "F1 and F2 released" as the last log line = an orderly quit asked from outside, not a crash.
+
 ## v108 (23.12.2026): two tabs made one
 - "First opening" is tested with an empty off-screen browser profile against the running app: nothing of his is cleared and no window opens.
 - When two lists become one, a click can mean only one thing: choosing on the row, the other action on its own button.

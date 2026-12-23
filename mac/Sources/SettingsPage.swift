@@ -79,7 +79,6 @@ enum SettingsPage {
         "grammar_hr": ({ TextSwitch.grammar.isOn("hr") }, { TextSwitch.grammar.set($0, "hr") }),
         "style_hr": ({ TextSwitch.style.isOn("hr") }, { TextSwitch.style.set($0, "hr") }),
         "chirp_lock": ({ ChirpAccounts.locked }, { ChirpAccounts.locked = $0 }),
-        "wispr": ({ Wispr.on }, { Wispr.on = $0 }),
         "cut": ({ Chunker.on }, { Chunker.on = $0 }),
         "chirp_talking": ({ Chirp.whileTalking }, { Chirp.whileTalking = $0 }),
         "corrections": ({ Fix.on }, { Fix.on = $0 }),
@@ -111,7 +110,7 @@ enum SettingsPage {
             guard let on = flag(v) else { return "\(key) is true or false" }
             s.1(on); log = on ? "on" : "off"
         } else if key.hasPrefix("engine_"), let l = lang(key) {
-            guard let id = text(v), let s = Catalog.byId(id) else { return "no such engine" }
+            guard let id = text(v), let s = Catalog.byId(id) else { return "no such model" }
             guard Catalog.available(s) else { return "\(s.short) has no key or is not on this Mac" }
             Slot.setEngine(id, l)
             if id == "parakeet" || id == "whisper" { Ears.warm() }
@@ -182,8 +181,8 @@ enum SettingsPage {
         s["language"] = HearEngine.current.lang
         for l in HearEngine.langs {
             s["engine_" + l] = Slot.engine(l)
-            o["engine_" + l] = Catalog.all.map { s -> [String: Any] in
-                var e = option(s.id, Stats.name(s, l) + (s.paid ? " · paid" : ""), Catalog.available(s))
+            o["engine_" + l] = Catalog.menuOrder(l).compactMap(Catalog.byId).map { s -> [String: Any] in
+                var e = option(s.id, Stats.name(s, l) + (s.id == Catalog.main ? " · main model" : "") + (s.paid ? " · paid" : ""), Catalog.available(s))
                 e["paid"] = s.paid
                 return e
             }
@@ -221,7 +220,7 @@ enum SettingsPage {
                 "route": Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct",
                 "voice_label": VoiceWords.label,
                 "voice_blocked": VoiceWords.enabled && !(VoiceWords.authorized && VoiceWords.micAllowed),
-                "stats": QuickPanel.recentStats, "others": Exclusive.othersState(), "english": Wispr.state(), "chirp": ChirpAccounts.line, "live": QuickPanel.state()]
+                "stats": QuickPanel.recentStats, "others": Exclusive.othersState(), "chirp": ChirpAccounts.line, "live": QuickPanel.state()]
     }
     /// changes when the page's files change (an update): an open page then loads itself again
     static let stamp: String = {
