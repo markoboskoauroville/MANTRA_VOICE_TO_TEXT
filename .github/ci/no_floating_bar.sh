@@ -14,7 +14,7 @@ no 'pill-shot|hovercard-shot|"blob"|"autohide"' 'main.swift QuickPanel.swift Set
 no 'toolTip' 'MenuBar.swift MenuDisplay.swift StatusLine.swift' 'a tooltip on the menu-bar item'
 no 'NSMenu\(|\.menu = [^n]' 'MenuBar.swift MenuDisplay.swift' 'a menu on the menu-bar item'
 no 'statusLine\.toolTip' '*.swift' 'a tooltip on the status line in the menu bar'
-grep -q 'NSWorkspace.shared.open(SettingsPage.settingsURL)' MenuDisplay.swift || { echo "FAIL: a click on the item does not open the settings page in the browser"; bad=1; }
+grep -q 'SettingsWeb.openInBrowser(SettingsPage.settingsURL)' MenuDisplay.swift || { echo "FAIL: a click on the item does not open the settings page in the browser"; bad=1; }
 grep -q '/settings"' SettingsPage.swift || { echo "FAIL: the settings address is gone"; bad=1; }
 cd "$M/Resources" || exit 2
 no 'the blob|"blob"|autohide' 'settings/index.html settings/search.js panel/panel.html' 'the pages still name the floating bar'
