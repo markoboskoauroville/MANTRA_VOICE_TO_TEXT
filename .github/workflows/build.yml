@@ -32,6 +32,8 @@ jobs:
         run: node tests/first_tab_test.cjs
       - name: The ellipse names the take's language (VG1b)
         run: bash .github/ci/overlay_language.sh
+      - name: The other language's key changes the take (VG1c)
+        run: bash .github/ci/other_key.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish

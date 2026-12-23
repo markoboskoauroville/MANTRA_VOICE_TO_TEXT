@@ -111,6 +111,10 @@ final class Stripe: NSObject {
         // A press from outside (tests, and any later remote control): the distributed notification
         // com.mantra.voicetotext.press does what the hotkey does; ".escape" what Esc does.
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".press"), object: nil, queue: .main) { [weak self] _ in self?.pressed() }
+        // VG1c test hook: a talk key pressed (object en | hr), past Wispr Flow: the take is Vox's own
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".key"), object: nil, queue: .main) { [weak self] n in
+            if let l = n.object as? String, ["en", "hr"].contains(l) { self?.ownKey(lang: l) }
+        }
         // v15: a build quits the running copy and opens the new one (MANTRA_MANIFEST swift-apps.md); never while it listens or
         // writes down, so no take is lost
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".quit"), object: nil, queue: .main) { [weak self] _ in
@@ -263,8 +267,8 @@ final class Stripe: NSObject {
         hotkey = nil
         let code = HotKey.keys.first { $0.0 == HotKey.chosen }?.1 ?? UInt32(kVK_F1)
         // v47 (Marko, 17.11.2026: "F1 is English, F2 is Croatian by default."): F1 starts an English take ALWAYS, F2 a Croatian
-        // one ALWAYS (AUTO is only a menu choice and never used by the keys); each take uses its language's own slot. A press while a take records only
-        // ends it: the language is never switched in the middle of a take.
+        // one ALWAYS (AUTO is only a menu choice and never used by the keys); each take uses its language's own slot. While a take records its own key
+        // ends it and the other language's key changes its language (VG1c, ownKey).
         hotkey = HotKey(code: code, id: 1) { [weak self] in self?.keyPressed(lang: "en") }
         if hotkey == nil { say("\(HotKey.chosen) is taken by another app: ⚙ to choose another", Ink.red) }
         EnglishKey.arm(code) { [weak self] in self?.keyPressed(lang: "en") }       // v106: ahead of Wispr's key filter
@@ -281,9 +285,21 @@ final class Stripe: NSObject {
         ownKey(lang: lang)
     }
 
+    /// VG1c (Marko, 23.12.2026: "If I make a mistake, I can press F2 in the middle of dictation to change language to Croatian"):
+    /// is this key, pressed while a take records, the OTHER language's? An AUTO take has no other language: any key ends it.
+    static func changes(take: String, key: String) -> Bool { take != "auto" && take != key }
+
     private func ownKey(lang: String) {
+        let now = HearEngine.current.lang
+        if recorder.recording, Stripe.changes(take: now, key: lang) {
+            HearEngine.setLang(lang)
+            appendLog("key: the take goes on in \(lang), it was \(now)")
+            Chunker.shared.change(HearEngine.current)
+            Chirp.warm()
+            showListening(); settings?.paintChoices()
+            return
+        }
         if !recorder.recording && !busy {
-            let now = HearEngine.current.lang
             let want = lang                 // Marko, 17.11.2026: "I don't want to use Auto in this F1 F2. Forget Auto."
             if want != now { HearEngine.setLang(want); appendLog("key: \(want) take"); ready(); settings?.paintChoices() }
         }
@@ -961,6 +977,9 @@ if CommandLine.arguments.contains("--selftest") {
     t("grammar and style: each switch changes only itself, in its own language \(switchBad)", switchBad.isEmpty)
     t("overlay: the word of the take's language", RecordingIndicator.word("en") == "EN" && RecordingIndicator.word("hr") == "HR"      // VG1b
         && RecordingIndicator.word("auto") == "AUTO")
+    t("keys: the other language's key changes a take, its own ends it, AUTO is ended by both", Stripe.changes(take: "en", key: "hr")      // VG1c
+        && Stripe.changes(take: "hr", key: "en") && !Stripe.changes(take: "en", key: "en") && !Stripe.changes(take: "hr", key: "hr")
+        && !Stripe.changes(take: "auto", key: "en") && !Stripe.changes(take: "auto", key: "hr"))
     let src = "um so I think we should you know meet on Friday at the studio because the mixer needs to be fixed before the concert please"
     let good = "I think we should meet on Friday at the studio, because the mixer needs to be fixed before the concert, please."
     t("check: the same message styled is accepted", StyleChain.check(src, good) == nil)
