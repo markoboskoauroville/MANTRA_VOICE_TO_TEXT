@@ -1,22 +1,28 @@
+**VG2a, 23.12.2026: ONE ROAD FOR THE LANGUAGE. PUSHED [skip ci], NOT COMPILED, NOT INSTALLED (the one build is VG2 step b, v110).**
+- `HearEngine.setLang` is the only place that stores the language and it calls `Chunker.change` when the language is another one: settings page, old window, panel, door, POST /mode, hooks and keys all change a running take from its first word. `HearEngine.current` can only be read.
+- CHANGED for him: choosing AUTO in mid take also cuts the take again.
+- `Chunker.send` asks for every piece whether the take still has it: after a change (or Esc) the old pieces still waiting are not sent.
+- Check: .github/ci/one_language_road.sh (CI step). NOT proven: the Swift (types, the `--selftest` line "a piece of the old language is not sent any more"), a change from the page in a live take. OPEN (S3): English chosen while paused with AssemblyAI opens a live request that waits through the pause; not measured.
+
 **VG1c, v109, 23.12.2026: THE OTHER LANGUAGE'S KEY CHANGES THE TAKE. BUILT (run 51311812699), INSTALLED, tested live.** Includes VG1a and VG1b below.
 - While Vox records, the other language's key (F2 in an English take, F1 in a Croatian one) changes the take's language and does not end it; its own key ends it; an AUTO take is ended by any key. The whole take is heard in the new language from its first word.
 - `Chunker.change`: pieces already sent were in the old language, so everything said so far is cut and sent again in pieces of 30 to 50 s (Chirp refuses over 60 s). Those seconds count twice in the free minutes.
 - LIMIT: while Wispr Flow holds the English take, F2 only ends it and no EN word is shown (Vox has no sound of that take). S asks Marko.
-- The language changed on the settings page in mid take does not cut the take again: pieces already sent stay in the old language (as before v109, not touched).
+- In v109 a language changed on the settings page (or panel, door, POST /mode) in mid take does not cut the take again, so the ellipse can say HR while the take is heard as English: corrected by VG2a, comes with v110.
 - Test hook `com.mantra.voicetotext.key` (object en | hr): a talk key, past Wispr.
 - Proven: --selftest in CI and on this Mac; `guard run ... tests/other_key_live.py` on the installed app: a Croatian voice through BlackHole, F1 hook, F2 hook after 7 s (one piece already heard as English), F2 hook ends it, the whole text in TextEdit in Croatian, first sentence too; shots/v109_ellipse_en.png and _hr.png; tests/grammar_style_live.cjs: the four switches on the installed page, each only its own bit, all put back.
 - NOT proven: a real F1 / F2 press by hand and his own voice; F1 in a Croatian take live (self test of the rule only); a take over 60 s changed live (self test with 59 s of sound only); the change with AssemblyAI (live, pieces); the change while paused.
 
-**VG1b, 23.12.2026: THE ELLIPSE NAMES THE LANGUAGE. PUSHED [skip ci], NOT COMPILED, NOT INSTALLED (the one build is VG1 step c, v109).**
+**VG1b, 23.12.2026: THE ELLIPSE NAMES THE LANGUAGE. BUILT AND INSTALLED IN v109 (above).**
 - `RecordingIndicator`: EN or HR (AUTO when the menu says so) left of the bars while a take records or is paused; no word while it is written down. Read from `HearEngine.current.lang` on every tick, so a language changed in mid take changes the word at once; log line `indicator: language HR`. The ellipse is 186 wide (was 150); the bars keep their size.
 - Wispr Flow: when F1 goes to Wispr, Vox records nothing and its ellipse is not up, so no word stands there. Read in the code, not tried.
-- Proven: .github/ci/overlay_language.sh (red, then green; now a CI step), the other CI text checks and the four page tests. NOT proven: the Swift (types, the `--selftest` line "overlay: ..."), how it looks on screen.
+- Proven: .github/ci/overlay_language.sh (red, then green; now a CI step), the other CI text checks and the four page tests. When written, the Swift was not compiled; since v109 it is, `--selftest` passes and shots/v109_ellipse_en.png and _hr.png show it.
 
-**VG1a, 23.12.2026: TAB GRAMMAR AND STYLE, FOUR INDEPENDENT SWITCHES. PUSHED [skip ci], NOT COMPILED, NOT INSTALLED (the one build is VG1 step c, v109).**
+**VG1a, 23.12.2026: TAB GRAMMAR AND STYLE, FOUR INDEPENDENT SWITCHES. BUILT AND INSTALLED IN v109 (above).**
 - `TextSwitch` (Engines.swift): grammar and style are the two halves of each language's TextMode; a switch changes its own half of its own language. The tab (data-tab=grammar) and the While dictating pair both use it. "Includes grammar", the lock and the refusal are gone (page, search, panel.html, QuickPanel).
 - CHANGED for him: the While dictating switches wrote English, Croatian and Auto at once until v108; now only the language chosen now, and its name stands beside them. Auto has no switch in the new tab: its select in the tab text stays.
 - With no correction model a language shows both switches off; the first one switched on brings the last model back and does not bring the other switch along.
-- Proven: tests/grammar_style_test.cjs (each switch from all 16 states), dashboard_test.cjs all four parts, settings_search_test, first_tab_test, the CI text checks. NOT proven: the Swift (types and `--selftest`, line "grammar and style: ..."), anything on the installed app.
+- Proven: tests/grammar_style_test.cjs (each switch from all 16 states), dashboard_test.cjs all four parts, settings_search_test, first_tab_test, the CI text checks. When written, the Swift was not compiled; since v109 it is, `--selftest` passes and tests/grammar_style_live.cjs ran on the installed page.
 
 **v108, 23.12.2026: RETRANSCRIBE AND HISTORY ARE ONE TAB, HISTORY, FIRST ON THE LEFT. BUILT (run 51300815791), INSTALLED, tested live.**
 - Settings page tabs: history, dictate, engines, text, statistics, settings. `firstTab` (index.html, one line): the address, else the remembered tab, else the first one; `retranscribe` (remembered or in an address) = history.

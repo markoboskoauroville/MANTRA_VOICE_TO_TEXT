@@ -245,12 +245,14 @@ struct HearEngine: Equatable {
             // v104: past Chirp's free minutes, in every language, = the next free engine (EnglishRoad)
             return HearEngine(id: EnglishRoad.engine(Slot.engine(lang), lang: lang), lang: lang)
         }
-        set {
-            UserDefaults.standard.set(newValue.lang, forKey: "hearLang")
-            UserDefaults.standard.set(newValue.id, forKey: "engine_" + newValue.lang)
-        }
     }
 
-    static func setEngine(_ id: String) { current = HearEngine(id: id, lang: current.lang) }
-    static func setLang(_ lang: String) { UserDefaults.standard.set(lang, forKey: "hearLang") }
+    static func setEngine(_ id: String) { Slot.setEngine(id, current.lang) }
+    /// VG2a: the ONE road for the language (keys, settings page, old window, panel, door, POST /mode, hooks). A take that records
+    /// goes on in the new language from its first word; with no take, Chunker.change does nothing.
+    static func setLang(_ lang: String) {
+        let was = current.lang
+        UserDefaults.standard.set(lang, forKey: "hearLang")
+        if current.lang != was { Chunker.shared.change(current) }
+    }
 }

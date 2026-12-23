@@ -292,9 +292,8 @@ final class Stripe: NSObject {
     private func ownKey(lang: String) {
         let now = HearEngine.current.lang
         if recorder.recording, Stripe.changes(take: now, key: lang) {
-            HearEngine.setLang(lang)
             appendLog("key: the take goes on in \(lang), it was \(now)")
-            Chunker.shared.change(HearEngine.current)
+            HearEngine.setLang(lang)                                  // VG2a: it changes the running take too
             Chirp.warm()
             showListening(); settings?.paintChoices()
             return

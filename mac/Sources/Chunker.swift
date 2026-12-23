@@ -247,9 +247,10 @@ final class Chunker {
                 return
             case .failure(let e): appendLog("live: \(idx) failed (\(e.message)): sent again from the disk")
             }
-            lock.lock(); let mine = pieces.contains { $0.file == url }; lock.unlock()
-            guard mine else { return }                              // the take was thrown away
         }
+        // the take was thrown away, or its language changed while this piece waited its turn (VG2a): nothing is sent
+        lock.lock(); let mine = pieces.contains { $0.file == url }; lock.unlock()
+        guard mine else { return }
         guard Chunker.write(part, rate: rate, to: url) else { setResult(url, nil, "not written to disk", 0); return }
         Chain.onStatus = nil                     // no status of an earlier take on the pill while he talks
         let t0 = Date()
@@ -422,7 +423,11 @@ final class Chunker {
         let before = parts.count, oldFile = m.pieces.first?.file
         parts = []
         m.change(HearEngine(id: "google_chirp", lang: "hr"))
-        if let oldFile { m.setResult(oldFile, "old english words", nil, 0) }
+        if let oldFile {
+            m.setResult(oldFile, "old english words", nil, 0)
+            m.send(1, [Float](repeating: 0, count: 16000), rate: rate, url: oldFile, engine: HearEngine(id: "google_chirp", lang: "en"), live: nil)
+            out.append(("a piece of the old language is not sent any more", !FileManager.default.fileExists(atPath: oldFile.path)))
+        }
         speak(talk[...])
         m.close()
         let total = parts.reduce(0, +), clean = m.pieces.allSatisfy { $0.text == nil && $0.file != oldFile }

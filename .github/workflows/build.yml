@@ -36,6 +36,8 @@ jobs:
         run: bash .github/ci/other_key.sh
       - name: Grammar and style are separate switches (VG1 review)
         run: bash .github/ci/grammar_style.sh
+      - name: One road for the language, it reaches the running take (VG2a)
+        run: bash .github/ci/one_language_road.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish
