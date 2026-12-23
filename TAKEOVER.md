@@ -1,3 +1,10 @@
+**v102, 23.12.2026: "Quit app" and "Use another voice to text" in the settings page. INSTALLED and tested live.**
+- Settings tab: App panel has Quit app (shared `Panels.quitApp`); a new panel starts Wispr Flow or Speechify and closes Vox and the third one (`Exclusive.others`).
+- Build: run 51250927782 (the first try got no Mac runner; rerun, green). Release v102 Latest.
+- Live 23.12: Quit app -> no Vox process for 30 s; Use Wispr Flow and Use Speechify -> within 10 s that program runs and Vox is gone. Coordinator's one-of-three was on during the test. No launch agent or login item starts Vox.
+- By design: Quit and both buttons are refused while a dictation is open (seen once live). The page button just comes back, without saying why.
+- A press right after a start can find no page yet: wait for the SETTINGS link before driving the window by script.
+
 **v100, 22.12.2026: THE FLOATING BAR REMOVED; NOTHING ON HOVER; A CLICK OPENS THE SETTINGS PAGE.** Build state: see the end of this block.
 - Gone: Pill, Magnet, BlobHome, HoverCard, RecordBar, SuggestStrip, the blob switches (`blobOpen`, `autoHide`, `lineBelow`), the second microphone output of voice activation that fed only the bar's yellow meter. Kept, moved: MicBands.swift (ellipse, cut at pauses), StatusLine.swift (the words in the menu bar).
 - Where its controls are now: language, engine, text mode, Copy it = settings page; Pause / Continue = Dictate tab, under the record button, only while a take records (`/api/do pause`); STYLE = "Fix grammar and style". Lost, accepted by S: click-to-copy on VOX, a click on a suggestion (Option+Space takes the first).
