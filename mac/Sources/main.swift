@@ -257,7 +257,7 @@ final class Stripe: NSObject {
     // MARK: the hotkey
 
     /// v16: F1 (and Esc) go back to the system, at quit and when Speechify takes over
-    func releaseKeys() { hotkey = nil; hotkeyHR = nil; escape = nil; appendLog("F1 and F2 released") }
+    func releaseKeys() { EnglishKey.disarm(); hotkey = nil; hotkeyHR = nil; escape = nil; appendLog("F1 and F2 released") }
 
     func bindHotkey() {
         hotkey = nil
@@ -267,6 +267,7 @@ final class Stripe: NSObject {
         // ends it: the language is never switched in the middle of a take.
         hotkey = HotKey(code: code, id: 1) { [weak self] in self?.keyPressed(lang: "en") }
         if hotkey == nil { say("\(HotKey.chosen) is taken by another app: ⚙ to choose another", Ink.red) }
+        EnglishKey.arm(code) { [weak self] in self?.keyPressed(lang: "en") }       // v106: ahead of Wispr's key filter
         hotkeyHR = nil
         if HotKey.chosenHR != HotKey.chosen, let c2 = HotKey.keys.first(where: { $0.0 == HotKey.chosenHR })?.1 {
             hotkeyHR = HotKey(code: c2, id: 3) { [weak self] in self?.keyPressed(lang: "hr") }
@@ -1079,6 +1080,7 @@ if CommandLine.arguments.contains("--selftest") {
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in ChirpAccounts.selfTests() { t("chirp account: " + name, ok) }       // v104
     for (name, ok) in EnglishRoad.selfTests() { t("english road: " + name, ok) }       // v104
+    for (name, ok) in EnglishKey.selfTests() { t("english key: " + name, ok) }       // v106
     for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }

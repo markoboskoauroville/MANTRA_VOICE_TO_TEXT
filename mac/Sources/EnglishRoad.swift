@@ -1,7 +1,7 @@
 // EnglishRoad.swift (v104, 23.12.2026). Marko: "upgrade vox to use mcp of wisper until free credit get exhausted and then swith to
 // chirp keeping log of wehen whisper credit comes avalebale again and then autoswitch for eng to wisper". Wispr's MCP takes no sound
-// (VW1's probe), so: Vox conducts, Wispr types. The English key opens Wispr Flow's own links (start / stop hands-free) and Vox does
-// not record. Wispr's microphone stays off, or its free words of the week are used up: Vox records that take itself, with the engine
+// (VW1's probe), so: Vox conducts, Wispr types. The English key presses Wispr Flow's own Control+Command (v106; v104 used its links), start and stop,
+// and Vox does not record. Wispr's microphone stays off, or its free words of the week are used up: Vox records that take itself, with the engine
 // chosen for English (Chirp 3), and at the end of Chirp's free minutes with the next FREE engine of the English order, never a paid one.
 // The links are not in Wispr's help: an update of Wispr can break them; then every take falls to Vox's own engine, nothing is lost.
 // Croatian and AUTO never go to Wispr; Chirp's stop counts for them too. Every switch is one line in ~/Library/Logs/vox-english-road.log (and in the app's log).
@@ -125,6 +125,100 @@ struct EnglishRoad: Codable, Equatable {
     }
 }
 
+// MARK: v106, the English key in front of Wispr (Marko, 23.12.2026: "F1 starts, but F1 doesn't finish")
+// Measured with his finger: a real F1 always reaches the head of the session's taps (key 122, Fn flag), but not always the Carbon
+// hot key behind them; Wispr's filter stands in between. So while Wispr is the English engine a filter of ours at the HEAD takes
+// the key itself. The hot key stays registered: whatever the tap does not take (no permission, resting, a password box) still
+// comes that way, and never twice, because a taken key goes no further.
+
+enum EnglishKey {
+    static let chord: [(key: CGKeyCode, down: Bool, flags: CGEventFlags)] = [     // Wispr's own shortcut "55+59": press to start, press to stop
+        (55, true, .maskCommand), (59, true, [.maskCommand, .maskControl]), (59, false, .maskCommand), (55, false, [])]
+
+    enum Take: Equatable { case pass, swallow, fire }
+    struct Held {
+        var code: Int64 = -1, down = false
+        /// Fn may be set (a real F key carries it); with Ctrl, Option, Shift or Cmd the key belongs to somebody else
+        mutating func take(_ c: Int64, down d: Bool, rep: Bool, flags: CGEventFlags) -> Take {
+            guard c == code else { return .pass }
+            if !d { defer { down = false }; return down ? .swallow : .pass }
+            if rep { return down ? .swallow : .pass }
+            guard flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty else { return .pass }
+            down = true
+            return .fire
+        }
+    }
+    /// is another program's key filter ahead of ours? `taps`: owner and tap kind in the order the events meet them
+    static func behind(_ taps: [(pid: pid_t, filter: Bool)], me: pid_t, others: Set<pid_t>) -> Bool {
+        guard let mine = taps.firstIndex(where: { $0.pid == me && $0.filter }) else { return false }
+        return taps[..<mine].contains { $0.filter && others.contains($0.pid) }
+    }
+
+    private static let lock = NSLock()
+    private static var held = Held(), action: (() -> Void)?, want: Int64 = -1
+    private static let tap = TapGuard("vox talk key", types: [.keyDown, .keyUp], log: { t in DispatchQueue.main.async { appendLog(t) } },
+                                      onGap: { lock.lock(); held.down = false; lock.unlock() }) { type, e in
+        lock.lock()
+        let t = held.take(e.getIntegerValueField(.keyboardEventKeycode), down: type == .keyDown,
+                          rep: e.getIntegerValueField(.keyboardEventAutorepeat) != 0, flags: e.flags)
+        lock.unlock()
+        if t == .fire { DispatchQueue.main.async { action?() } }
+        return t != .pass
+    }
+
+    /// main thread, when the keys are bound: which key, and what it does
+    static func arm(_ code: UInt32, _ fire: @escaping () -> Void) { action = fire; want = Int64(code); settle() }
+    static func disarm() { action = nil; want = -1; settle() }
+    /// on only while Wispr is the English engine; made again when Wispr's filter came in front of it. Main thread.
+    static func settle() {
+        let on = action != nil && Wispr.wanted
+        lock.lock(); held.code = on ? want : -1; lock.unlock()
+        guard on else { tap.stop(); return }
+        if tap.made, tap.running, behindWispr() { appendLog("talk key: Wispr's filter came first, ours made again in front"); tap.stop() }
+        if !tap.start() { appendLog("talk key: macOS gave no tap (Accessibility), the hot key alone") }
+    }
+    private static func behindWispr() -> Bool {
+        var n: UInt32 = 0
+        guard CGGetEventTapList(0, nil, &n) == .success, n > 0 else { return false }
+        var l = [CGEventTapInformation](repeating: CGEventTapInformation(), count: Int(n) + 8)
+        guard CGGetEventTapList(UInt32(l.count), &l, &n) == .success else { return false }
+        let keys = l.prefix(Int(n)).filter { $0.enabled && $0.eventsOfInterest & (1 << CGEventMask(CGEventType.keyDown.rawValue)) != 0 }
+        let wispr = Set(keys.map(\.tappingProcess).filter { Wispr.owns($0) })
+        // our own other filter (Option+Space) is made earlier or later: only the first of ours counts
+        return behind(keys.map { ($0.tappingProcess, $0.options == .defaultTap) }, me: getpid(), others: wispr)
+    }
+
+    static func send() {
+        let src = CGEventSource(stateID: .hidSystemState)
+        for k in chord {
+            guard let e = CGEvent(keyboardEventSource: src, virtualKey: k.key, keyDown: k.down) else { continue }
+            e.flags = k.flags
+            e.setIntegerValueField(.eventSourceUserData, value: TypingSuggest.mark)
+            e.post(tap: .cghidEventTap)
+            usleep(12_000)
+        }
+    }
+
+    static func selfTests() -> [(String, Bool)] {
+        var h = Held(code: 122)
+        let real = h.take(122, down: true, rep: false, flags: .maskSecondaryFn), again = h.take(122, down: true, rep: true, flags: .maskSecondaryFn)
+        let up = h.take(122, down: false, rep: false, flags: .maskSecondaryFn)
+        let second = h.take(122, down: true, rep: false, flags: .maskSecondaryFn)
+        var o = Held(code: 122)
+        let night = o.take(122, down: true, rep: false, flags: [.maskSecondaryFn, .maskCommand, .maskControl, .maskAlternate]), nightUp = o.take(122, down: false, rep: false, flags: [])
+        var off = Held()
+        return [
+            ("a real F1 (Fn flag) is taken, held down it fires once, its release goes nowhere", real == .fire && again == .swallow && up == .swallow),
+            ("the second F1 fires again", second == .fire),
+            ("Ctrl+Option+Cmd+F1 and the other keys pass", night == .pass && nightUp == .pass && o.take(120, down: true, rep: false, flags: .maskSecondaryFn) == .pass),
+            ("Wispr not the English engine: every key passes", off.take(122, down: true, rep: false, flags: .maskSecondaryFn) == .pass),
+            ("the chord is Command and Control, nothing stays down", chord.map(\.key) == [55, 59, 59, 55] && chord.map(\.down) == [true, true, false, false] && chord.last!.flags == []),
+            ("Wispr's filter ahead of ours is seen, behind ours is fine, a listener does not count",
+             behind([(7, true), (1, true)], me: 1, others: [7]) && !behind([(1, true), (7, true)], me: 1, others: [7]) && !behind([(7, false), (1, true)], me: 1, others: [7])),
+        ]
+    }
+}
+
 // MARK: Wispr Flow itself (main thread)
 
 enum Wispr {
@@ -167,12 +261,15 @@ enum Wispr {
         guard AudioObjectGetPropertyData(o, &a, 0, nil, &size, &out) == noErr else { return [] }
         return Array(out.prefix(Int(size) / 4))
     }
-    static func micOn() -> Bool {
+    static func owns(_ pid: pid_t) -> Bool {
         guard let home = url?.path else { return false }
+        var path = [CChar](repeating: 0, count: 4096)
+        return proc_pidpath(pid, &path, 4096) > 0 && String(cString: path).hasPrefix(home + "/")
+    }
+    static func micOn() -> Bool {
         return ids(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList, 1024).contains { p in
             guard ids(p, kAudioProcessPropertyIsRunningInput, 1).first == 1, let pid = ids(p, kAudioProcessPropertyPID, 1).first else { return false }
-            var path = [CChar](repeating: 0, count: 4096)
-            return proc_pidpath(Int32(bitPattern: pid), &path, 4096) > 0 && String(cString: path).hasPrefix(home + "/")
+            return owns(Int32(bitPattern: pid))
         }
     }
 
@@ -184,11 +281,15 @@ enum Wispr {
         NSWorkspace.shared.open([u], withApplicationAt: app, configuration: c) { _, e in if let e { appendLog("wispr: the \(what) link: \(e.localizedDescription)") } }
     }
 
+    /// v106: Wispr's own Control+Command starts AND stops, so it is sent only when the microphone says which of the two it will be.
+    /// The stop link stays for the cases where only a stop may happen (a late start, a chord Wispr did not take).
+    private static func chord() { EnglishKey.send() }
+
     /// true: this press was Wispr's (start or stop); false: Vox handles it as always. `fallback` = Vox records after all.
     static func press(english: Bool, fallback: @escaping () -> Void) -> Bool {
         if phase != .idle { stop(); return true }                 // any of the two keys ends the take
         guard english, on, url != nil else { return false }
-        if app != nil, micOn() { link("stop"); return true }      // started by Wispr's own shortcut: one key, one dictation
+        if app != nil, micOn() { appendLog("wispr: stopped (it was started by its own shortcut)"); chord(); token += 1; late(token); return true }
         let f = facts()
         var r = road
         let (way, line) = r.choose(words: f.words, bonusEnds: f.bonusEnds, now: Date())
@@ -198,7 +299,7 @@ enum Wispr {
         guard app != nil else { appendLog("wispr: not running, opened for the next take"); settle(); return false }
         phase = .starting; token += 1
         let mine = token, t0 = Date()
-        link("start")
+        chord()
         stripe.say("Wispr Flow…", Ink.amber)
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { t in
             guard mine == token, phase == .starting else { t.invalidate(); return }
@@ -208,7 +309,7 @@ enum Wispr {
                 appendLog(String(format: "wispr: listening after %.2f s", secs))
                 var r = road; if let l = r.opened(words: f.words, bonusEnds: f.bonusEnds, now: Date()) { note(l) }; road = r
                 stripe.say("● Wispr Flow writes this one", Ink.red)
-                watch(mine)
+                watch(mine); EnglishKey.settle()
             } else if secs > micWait {
                 t.invalidate(); phase = .idle
                 link("stop")                                      // a late start must not type beside Vox
@@ -222,7 +323,7 @@ enum Wispr {
 
     /// Wispr's microphone went on after Vox had already taken the dictation over: closed again, never two programs typing
     private static func late(_ mine: Int) {          // (a stop takes 0.5 to 0.7 s, so the first look is after that)
-        for s in [1.2, 2, 3, 5] { DispatchQueue.main.asyncAfter(deadline: .now() + s) { if mine == token, phase == .idle, micOn() { appendLog("wispr: late start stopped"); link("stop") } } }
+        for s in [1.2, 2, 3, 5] { DispatchQueue.main.asyncAfter(deadline: .now() + s) { if mine == token, phase == .idle, micOn() { appendLog("wispr: its microphone is still on, stopped by its link"); link("stop") } } }
     }
     /// it can end by itself (its Esc, its own time limit): the next press then starts a new one
     private static func watch(_ mine: Int) {
@@ -234,7 +335,10 @@ enum Wispr {
     static func stop() {
         guard phase != .idle else { return }
         timer?.invalidate(); phase = .idle; token += 1
-        link("stop"); late(token)
+        let on = micOn()
+        appendLog("wispr: stop, by " + (on ? "Control+Command" : "its link (the microphone is not on yet)"))
+        if on { chord() } else { link("stop") }                   // the chord would start it when it is not listening
+        late(token)
         stripe.say("Wispr Flow is writing it down", Ink.green); stripe.settleIdle()
     }
 
@@ -251,6 +355,7 @@ enum Wispr {
 
     /// the list line and Wispr running or not, as `wanted` says. Wispr goes BEFORE the line goes: else the rule would quit Vox (older).
     static func settle() {
+        defer { EnglishKey.settle() }
         let file = URL(fileURLWithPath: NSHomeDirectory() + "/.mantra/dictation-apps.txt")
         func write(_ on: Bool) {
             guard let t = try? String(contentsOf: file, encoding: .utf8) else { return }     // no list = no rule on this Mac
@@ -273,7 +378,12 @@ enum Wispr {
     static func start() {
         guard !Exclusive.quitting else { return }
         settle()
-        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in if !Exclusive.quitting, wanted != (app != nil) { settle() } }
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in if !Exclusive.quitting { if wanted != (app != nil) { settle() } else { EnglishKey.settle() } } }
+        // a Wispr that starts makes its key filter a little later, in front of ours
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { n in
+            guard (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == bundle else { return }
+            for s in [3.0, 8, 15] { DispatchQueue.main.asyncAfter(deadline: .now() + s) { if !Exclusive.quitting { EnglishKey.settle() } } }
+        }
     }
 
     // MARK: said on the Engines page and in the log

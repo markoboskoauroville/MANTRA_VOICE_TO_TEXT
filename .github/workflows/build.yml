@@ -24,6 +24,8 @@ jobs:
         run: bash .github/ci/no_floating_bar.sh
       - name: Settings open in Mantra Browser (v103)
         run: bash .github/ci/mantra_browser.sh
+      - name: F1 is Control+Command to Wispr (v106)
+        run: bash .github/ci/wispr_chord.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish
