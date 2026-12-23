@@ -18,6 +18,6 @@ grep -q 'NSWorkspace.shared.open(SettingsPage.settingsURL)' MenuDisplay.swift ||
 grep -q '/settings"' SettingsPage.swift || { echo "FAIL: the settings address is gone"; bad=1; }
 cd "$M/Resources" || exit 2
 no 'the blob|"blob"|autohide' 'settings/index.html settings/search.js panel/panel.html' 'the pages still name the floating bar'
-grep -q 'data-do="quit"' settings/index.html && grep -q 'data-open="update"' settings/index.html || { echo "FAIL: Quit or Check for update is not on the settings page"; bad=1; }
+grep -q 'Panels.quitApp(.*act("quit")' settings/index.html && grep -q 'data-open="update"' settings/index.html || { echo "FAIL: Quit or Check for update is not on the settings page"; bad=1; }
 [ $bad = 0 ] && echo "ok: no floating bar, nothing on hover, a click opens the settings page"
 exit $bad
