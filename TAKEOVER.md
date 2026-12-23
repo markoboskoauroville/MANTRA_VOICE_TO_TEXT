@@ -435,3 +435,6 @@ Typing suggestions (Suggest.swift): the keys are only listened to (no key waits 
 Both on their own threads (TapGuard.swift, kit tap-guard, MANTRA_MANIFEST modules/input-taps.md). Marko has the suggestions switched off, so v79 held nothing.
 
 Installed 15.12.2026 in /Applications (the version before: ~/Backups/INPUT_TAPS_2026-12-15).
+
+## v104 (23.12.2026)
+English F1 = Wispr Flow by its links, Chirp 3 when its free words are used up (EnglishRoad.swift); Chirp locked to one account by a switch (ChirpAccounts.swift). Installed with Coordinator v11, gate tests/vw2_gate.sh 4 of 4. Known fault: the second F1 does not reach Vox while Wispr listens, so Marko cannot stop a take with F1; v106 repairs it (Control+Command, and F1 received ahead of Wispr).
