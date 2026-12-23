@@ -34,6 +34,8 @@ jobs:
         run: bash .github/ci/overlay_language.sh
       - name: The other language's key changes the take (VG1c)
         run: bash .github/ci/other_key.sh
+      - name: Grammar and style are separate switches (VG1 review)
+        run: bash .github/ci/grammar_style.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish

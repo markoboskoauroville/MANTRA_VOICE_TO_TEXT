@@ -7,6 +7,8 @@ bad=0
 fail() { echo "FAIL: $1"; bad=1; }
 KEY=$(sed -n '/private func ownKey(lang: String)/,/^    }/p' main.swift)
 echo "$KEY" | grep -q 'recorder.recording, Stripe.changes(take: now, key: lang)' || fail "ownKey does not ask whether the key is the other language's"
+# the branch of the other key must leave before pressed(), which ends the take (VG1 review: without this line its loss was not seen)
+echo "$KEY" | sed -n '/recorder.recording, Stripe.changes/,/^        }/p' | grep -q '^            return$' || fail "the other language's key goes on to pressed() and ends the take"
 echo "$KEY" | grep -q 'Chunker.shared.change(HearEngine.current)' || fail "the pieces already sent stay in the old language"
 sed -n '/func change(_ engine: HearEngine)/,/^    }/p' Chunker.swift | grep -q 'taken + samples' || fail "the changed take is not cut again from its first word"
 grep -q 'Stripe.changes(take: "en", key: "hr")' main.swift || fail "the self test of the keys is gone"
