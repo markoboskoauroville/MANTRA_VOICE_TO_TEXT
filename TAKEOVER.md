@@ -1,9 +1,11 @@
-**VG1c, v109, 23.12.2026: THE OTHER LANGUAGE'S KEY CHANGES THE TAKE. PUSHED, BUILD STARTED; state of the build and the live test: see the end of this block.**
+**VG1c, v109, 23.12.2026: THE OTHER LANGUAGE'S KEY CHANGES THE TAKE. BUILT (run 51311812699), INSTALLED, tested live.** Includes VG1a and VG1b below.
 - While Vox records, the other language's key (F2 in an English take, F1 in a Croatian one) changes the take's language and does not end it; its own key ends it; an AUTO take is ended by any key. The whole take is heard in the new language from its first word.
 - `Chunker.change`: pieces already sent were in the old language, so everything said so far is cut and sent again in pieces of 30 to 50 s (Chirp refuses over 60 s). Those seconds count twice in the free minutes.
 - LIMIT: while Wispr Flow holds the English take, F2 only ends it and no EN word is shown (Vox has no sound of that take). S asks Marko.
 - The language changed on the settings page in mid take does not cut the take again: pieces already sent stay in the old language (as before v109, not touched).
 - Test hook `com.mantra.voicetotext.key` (object en | hr): a talk key, past Wispr.
+- Proven: --selftest in CI and on this Mac; `guard run ... tests/other_key_live.py` on the installed app: a Croatian voice through BlackHole, F1 hook, F2 hook after 7 s (one piece already heard as English), F2 hook ends it, the whole text in TextEdit in Croatian, first sentence too; shots/v109_ellipse_en.png and _hr.png; tests/grammar_style_live.cjs: the four switches on the installed page, each only its own bit, all put back.
+- NOT proven: a real F1 / F2 press by hand and his own voice; F1 in a Croatian take live (self test of the rule only); a take over 60 s changed live (self test with 59 s of sound only); the change with AssemblyAI (live, pieces); the change while paused.
 
 **VG1b, 23.12.2026: THE ELLIPSE NAMES THE LANGUAGE. PUSHED [skip ci], NOT COMPILED, NOT INSTALLED (the one build is VG1 step c, v109).**
 - `RecordingIndicator`: EN or HR (AUTO when the menu says so) left of the bars while a take records or is paused; no word while it is written down. Read from `HearEngine.current.lang` on every tick, so a language changed in mid take changes the word at once; log line `indicator: language HR`. The ellipse is 186 wide (was 150); the bars keep their size.

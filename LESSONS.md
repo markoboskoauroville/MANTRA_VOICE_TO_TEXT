@@ -375,3 +375,4 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - A release tested from a scratch folder is a new program to Little Snitch: sign it "Mantra Apps" first. If every call then fails with "network", look for an open alert: the watcher can block itself when the pointer rests on the button it pressed (`~/.mantra/littlesnitch_auto.log`, "covered"); moving the pointer aside frees it.
 
 - 23.12.2026, silent dictation test: a loopback set as the Mac default input is ignored on purpose (InputDevice.current), so set `defaults write com.mantra.voicetotext inputDevice BlackHole2ch_UID` and delete it after. Feed it with `say -a <numeric id>` (ids: `say -a "?"`); `say -a "BlackHole 2ch"` crashes. Sounds are already off (chimesOn 0).
+- 23.12.2026, v109: /api/listening answers 503 for up to 2 s while the microphone opens (the main thread is busy): a live test asks again, it is not a failure.
