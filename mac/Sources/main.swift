@@ -959,6 +959,8 @@ if CommandLine.arguments.contains("--selftest") {
     t("settings page: only this Mac may ask, only its own files are served \(pageBad)", pageBad.isEmpty)
     let switchBad = TextSwitch.selftest()              // VG1a
     t("grammar and style: each switch changes only itself, in its own language \(switchBad)", switchBad.isEmpty)
+    t("overlay: the word of the take's language", RecordingIndicator.word("en") == "EN" && RecordingIndicator.word("hr") == "HR"      // VG1b
+        && RecordingIndicator.word("auto") == "AUTO")
     let src = "um so I think we should you know meet on Friday at the studio because the mixer needs to be fixed before the concert please"
     let good = "I think we should meet on Friday at the studio, because the mixer needs to be fixed before the concert, please."
     t("check: the same message styled is accepted", StyleChain.check(src, good) == nil)

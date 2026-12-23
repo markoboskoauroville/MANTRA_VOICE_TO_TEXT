@@ -8,11 +8,13 @@ import Accelerate
 // A small dark ellipse at the bottom centre of the screen (above the Dock), with 20 spectrum bars from 80 Hz to 8 kHz that move
 // with his voice. It shows while a take is recording (not paused), and goes when the take stops. The samples are the ones the
 // take's own audio data output already delivers (MicBands.captureOutput calls RecordingIndicator.feed): no second input.
+// VG1b (Marko, 23.12.2026: "I need to see the overlay showing which language I am dictating in"): left of the bars stands EN or HR,
+// the language the take has at this moment (read on every tick, never kept from its start).
 // Test hook `.indicator` (userInfo seconds): shows it for N seconds fed by a temporary microphone session, no take.
 final class RecordingIndicator {
     static let shared = RecordingIndicator()
     static let bars = 20, N = 2048, LOG2N = vDSP_Length(11)
-    static let W: CGFloat = 150, H: CGFloat = 40
+    static let W: CGFloat = 186, H: CGFloat = 40      // VG1b: 36 wider, the room of the word; the bars keep their size
     static let TILT = 4.5, TOP = -18.0, RANGE = 50.0
 
     private weak var stripe: Stripe?
@@ -71,6 +73,9 @@ final class RecordingIndicator {
         lock.lock(); latest = out; lock.unlock()
     }
 
+    /// VG1b: the word in the ellipse (pure: tested by --selftest)
+    static func word(_ lang: String) -> String { lang.uppercased() }
+
     private func tick() {
         let taking0 = stripe.map { $0.recorder.recording && !$0.recorder.paused } ?? false
         // v63: the centre oval is gone; its Paused and Transcribing states live here, in the same ellipse
@@ -95,6 +100,12 @@ final class RecordingIndicator {
             RecordingIndicator.live = false
             view?.take([])
         } else if shown { hide() }
+        // paused is still the same take; while it is written down there is no word
+        let word = taking || paused ? RecordingIndicator.word(HearEngine.current.lang) : ""
+        if let v = view, v.word != word {
+            v.word = word
+            if !word.isEmpty { appendLog("indicator: language \(word)") }
+        }
         follow()
     }
 
@@ -190,6 +201,7 @@ final class BarsView: NSView {
     private var spec = [Double](repeating: -140, count: RecordingIndicator.bars)
     private var last = CFAbsoluteTimeGetCurrent()
     var mode = 0           // v63: 0 recording, 1 paused (frozen, dim), 2 transcribing (quiet moving wave)
+    var word = "" { didSet { if word != oldValue { needsDisplay = true } } }      // VG1b: EN / HR, empty = the bars alone, centred
     func demoShape() { for c in 0..<spec.count { spec[c] = RecordingIndicator.TOP - RecordingIndicator.RANGE * (0.75 - 0.6 * abs(sin(Double(c) * 0.55))) } }
     func reset() { spec = [Double](repeating: -140, count: spec.count); last = CFAbsoluteTimeGetCurrent(); needsDisplay = true }
     func take(_ db: [Double]) {
@@ -208,7 +220,17 @@ final class BarsView: NSView {
     }
     override func draw(_ r: NSRect) {
         let n = spec.count, gap: CGFloat = 2.5, w: CGFloat = 3.2
-        let x0 = (bounds.width - CGFloat(n) * w - CGFloat(n - 1) * gap) / 2
+        let barsW = CGFloat(n) * w + CGFloat(n - 1) * gap
+        var x0 = (bounds.width - barsW) / 2
+        if !word.isEmpty {
+            let right: CGFloat = 19
+            x0 = bounds.width - right - barsW
+            let text = NSAttributedString(string: word, attributes: [
+                .font: NSFont.systemFont(ofSize: word.count > 2 ? 10 : 14, weight: .bold),
+                .foregroundColor: NSColor(white: 1, alpha: mode == 1 ? 0.6 : 1)])
+            let size = text.size(), left: CGFloat = 12
+            text.draw(at: NSPoint(x: left + (x0 - left - size.width) / 2, y: (bounds.height - size.height) / 2))
+        }
         let maxH = bounds.height - 14
         NSColor(white: 1, alpha: mode == 1 ? 0.4 : (mode == 2 ? 0.6 : 0.92)).setFill()
         for i in 0..<n {

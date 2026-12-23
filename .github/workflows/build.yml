@@ -30,6 +30,8 @@ jobs:
         run: bash .github/ci/lost_note.sh
       - name: The settings page opens on History, its first tab (v108)
         run: node tests/first_tab_test.cjs
+      - name: The ellipse names the take's language (VG1b)
+        run: bash .github/ci/overlay_language.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish

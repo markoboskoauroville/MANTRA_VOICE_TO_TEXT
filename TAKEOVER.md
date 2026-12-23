@@ -1,3 +1,8 @@
+**VG1b, 23.12.2026: THE ELLIPSE NAMES THE LANGUAGE. PUSHED [skip ci], NOT COMPILED, NOT INSTALLED (the one build is VG1 step c, v109).**
+- `RecordingIndicator`: EN or HR (AUTO when the menu says so) left of the bars while a take records or is paused; no word while it is written down. Read from `HearEngine.current.lang` on every tick, so a language changed in mid take changes the word at once; log line `indicator: language HR`. The ellipse is 186 wide (was 150); the bars keep their size.
+- Wispr Flow: when F1 goes to Wispr, Vox records nothing and its ellipse is not up, so no word stands there. Read in the code, not tried.
+- Proven: .github/ci/overlay_language.sh (red, then green; now a CI step), the other CI text checks and the four page tests. NOT proven: the Swift (types, the `--selftest` line "overlay: ..."), how it looks on screen.
+
 **VG1a, 23.12.2026: TAB GRAMMAR AND STYLE, FOUR INDEPENDENT SWITCHES. PUSHED [skip ci], NOT COMPILED, NOT INSTALLED (the one build is VG1 step c, v109).**
 - `TextSwitch` (Engines.swift): grammar and style are the two halves of each language's TextMode; a switch changes its own half of its own language. The tab (data-tab=grammar) and the While dictating pair both use it. "Includes grammar", the lock and the refusal are gone (page, search, panel.html, QuickPanel).
 - CHANGED for him: the While dictating switches wrote English, Croatian and Auto at once until v108; now only the language chosen now, and its name stands beside them. Auto has no switch in the new tab: its select in the tab text stays.
