@@ -18,7 +18,7 @@ enum SettingsPage {
     /// v100: what a click on the menu-bar item opens, in his browser
     static let settingsURL = URL(string: "http://127.0.0.1:\(FileAPI.port)/settings")!
     /// the page's tabs, in its order; each keeps its own panel layout
-    static let tabs = ["dictate", "retranscribe", "history", "engines", "text", "statistics", "settings"]
+    static let tabs = ["history", "dictate", "engines", "text", "statistics", "settings"]
     static let actions: [String: String] = [
         "set": "{\"key\", \"value\"}: change one setting (keys: GET /api)",
         "do": "{\"action\", \"value\"?}: an action of the menu-bar panel (the list: GET /debug)",
@@ -246,7 +246,7 @@ enum SettingsPage {
         case ("GET", "/api/listening"):        // v94: asked often while a recording plays, so nothing else is in it (the state takes 50 ms)
             guard let on = DebugDoor.onMain(1, { stripe.goPending || stripe.recorder.recording }) else { return (503, DebugDoor.busy) }
             return (200, ["on": on])
-        case ("GET", "/api/takes"): return (200, ["takes": Retake.takes()])        // v89: the Retranscribe tab; its actions: /api/do take_*
+        case ("GET", "/api/takes"): return (200, ["takes": Retake.takes()])        // v89: History, transcribe again; its actions: /api/do take_*
         case ("GET", "/api/take"):
             guard let t = Retake.take(Retake.query(query, "id")) else { return (404, ["error": "no such dictation, or its audio is gone"]) }
             return (200, t)

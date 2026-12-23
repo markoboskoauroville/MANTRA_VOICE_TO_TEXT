@@ -14,7 +14,7 @@ struct Version: Codable {
     var landed: String? = nil              // v46: where the take went: typed, pasted, did not land, not typed (test), cancelled, failed
 }
 
-/// v89: one step of the Retranscribe tab, as it was before it: how many versions there were and which was the take's text
+/// v89: one step of transcribing again on the settings page, as it was before it: how many versions there were and which was the take's text
 struct TakeStep: Codable { let what: String; let count: Int; let kept: Int? }
 
 struct Entry: Codable {

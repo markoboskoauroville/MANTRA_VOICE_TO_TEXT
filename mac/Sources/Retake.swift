@@ -1,6 +1,6 @@
 // v89, RETRANSCRIBE (Marko, 22.12.2026: "I need one section which retranscribe. So if there are noises as before and audio is
 // recording in a backup, that means I can use different model to retranscribe, and I can also use a style correction and grammar
-// correction on something which is already recorded."): the dashboard's Retranscribe tab.
+// correction on something which is already recorded."): the dashboard's History tab (v108; a tab of its own until v107).
 //
 // A take = a History entry whose audio is still kept (one day). Every result is stored at once as a new version of the entry; the
 // take's own text changes only by "keep" (Entry.kept); "undo" takes back the last step (a result or a keep), also after a restart
@@ -218,7 +218,7 @@ enum Retake {
             let g = History.tag(e)
             var o: [String: Any] = ["id": id, "time": tf.string(from: e.versions[0].at), "tag": g.tag, "failed": g.failed, "lang": e.versions[0].lang]
             o["words"] = g.failed ? "(" + g.why + ")" : QuickPanel.firstWords(e.latest.text, 12)
-            o["noisy"] = s.noisy; o["seconds"] = Int(s.seconds.rounded())
+            o["noisy"] = s.noisy; o["seconds"] = Int(s.seconds.rounded()); o["kept"] = e.keptIndex       // v108: the version Type writes
             out.append(o)
         }
         return out

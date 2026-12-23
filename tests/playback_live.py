@@ -33,7 +33,7 @@ def clip():
 
 def browser():
     js = r"""const {chromium}=require('/Users/markobosko/Developer/arkod_web/node_modules/playwright');const rl=require('readline').createInterface({input:process.stdin});
-    (async()=>{const b=await chromium.launch({channel:'chrome',args:['--mute-audio','--autoplay-policy=no-user-gesture-required']}),p=await b.newPage();await p.goto('http://127.0.0.1:8865/dashboard#retranscribe');
+    (async()=>{const b=await chromium.launch({channel:'chrome',args:['--mute-audio','--autoplay-policy=no-user-gesture-required']}),p=await b.newPage();await p.goto('http://127.0.0.1:8865/dashboard#history');
     await p.waitForFunction(()=>take);console.log('ready');for await(const l of rl){if(l==='quit')break;console.log(JSON.stringify(await p.evaluate(l)??null));}await b.close();process.exit(0)})()"""
     n = subprocess.Popen(["node", "-e", js], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     def ev(s): n.stdin.write(s + "\n"); n.stdin.flush(); return json.loads(n.stdout.readline())
@@ -74,7 +74,7 @@ def window():
     mac = next(s for s in NSScreen.screens() if "Built-in" in s.localizedName() or "Color LCD" in s.localizedName()); top = NSScreen.screens()[0].frame().size.height; v = mac.visibleFrame()
     w = show(); AXUIElementSetAttributeValue(w, "AXPosition", AXValueCreate(kAXValueCGPointType, (v.origin.x + 20, top - v.origin.y - v.size.height + 10)))
     close = lambda w: AXUIElementPerformAction(at(w, "AXCloseButton"), "AXPress")
-    AXUIElementPerformAction(wait(w, ("Retranscribe",)), "AXPress"); time.sleep(2.5)
+    AXUIElementPerformAction(wait(w, ("History",)), "AXPress"); time.sleep(2.5)
     AXUIElementPerformAction(wait(w, ("Play",)), "AXPress"); time.sleep(1); t("window: it plays", word(w) == "Pause", word(w))
     close(w); time.sleep(3); w = show(); t("window closed, no dictation: it plays on", word(w) == "Pause", word(w))
     close(w); time.sleep(.5); dictation(); w = show(); x = word(w); t("window closed: the dictation stopped it", x == "Play", x)

@@ -28,6 +28,8 @@ jobs:
         run: bash .github/ci/wispr_chord.sh
       - name: A take that lands nowhere is shown in the note (v107)
         run: bash .github/ci/lost_note.sh
+      - name: The settings page opens on History, its first tab (v108)
+        run: node tests/first_tab_test.cjs
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish

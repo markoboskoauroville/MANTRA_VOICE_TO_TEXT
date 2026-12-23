@@ -407,7 +407,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         o["mic"] = ["name": cur?.name ?? "—", "list": mics] as [String: Any]
         o["stats"] = stats; o["open"] = shared.isOpen; o["dashboard"] = SettingsWeb.shared.isOpen
         o["front"] = ["app": frontApp ?? "", "pid": Int(frontPid)] as [String: Any]
-        o["take"] = Retake.live()                       // v89: the Retranscribe tab's job
+        o["take"] = Retake.live()                       // v89: the job of History's transcribe again
         o["cut"] = Chunker.on; o["cut_seconds"] = Chunker.pauseSeconds; o["chunks"] = r.recording ? Chunker.shared.cuts : 0
         return o
     }

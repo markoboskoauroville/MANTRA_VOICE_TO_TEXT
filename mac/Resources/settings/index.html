@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- v91: the search field (search.js: the list of settings and the filter): the rows it finds, of every tab, shown in place.
-     v89: the Retranscribe tab (Retake.swift): GET /api/takes, /api/take, /api/take/audio; data-take = an action on the chosen take.
+     v108 (Marko, 23.12.2026: "unite retranscribe and history under one tab, which is history ... first on the left"): the tab History
+     holds both and is first; firstTab says which tab opens.
+     v89: transcribing again (Retake.swift): GET /api/takes, /api/take, /api/take/audio; data-take = an action on the chosen take.
      v88 (Marko, 22.12.2026: "when I click on it, I want to have a dashboard to control it ... web page is opening up complete,
      and then it's organized in tabs"): the settings page of v87 and the menu-bar panel of v85 in one page, served by the app on
      127.0.0.1:8865/dashboard (SettingsPage.swift). Look: the COPPER kit (mantra.css). Panels: MANTRA_MANIFEST modules/ui/panels,
@@ -67,6 +69,7 @@
   .take em{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--fa)}.take.failed em{color:var(--er)}
   #takes,.words{color-scheme:dark;scrollbar-width:thin;scrollbar-color:var(--ln) transparent}
   .cols.side{grid-template-columns:minmax(260px,5fr) 8fr}
+  .dict{display:flex;align-items:center;gap:6px}.dict .take{flex:1;min-width:0}.side{flex:0 0 58px;padding:0}
   #takes{max-height:560px;overflow-y:auto;margin-top:6px}.take.here{background:var(--hi);color:var(--ac2)}.take em.noisy{color:var(--ac2)}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>div{min-width:0}.two select{width:100%}
   .words{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;line-height:1.5;margin-top:8px;padding:10px 12px;min-height:96px;max-height:340px;overflow-y:auto;border:1px solid #2f2820;border-radius:8px;user-select:text;-webkit-user-select:text}
@@ -83,6 +86,33 @@
 <header><span class="mp-eyebrow">Vox to Txt</span><span class="find"><input id="find" class="mp-input" type="text" placeholder="Find a setting" aria-label="Find a setting" title="Command F" autocomplete="off" spellcheck="false"><button id="findX" type="button" aria-label="Clear the search" hidden>×</button></span><span id="state" role="status">loading</span></header>
 <nav id="tabs" class="mp-links" aria-label="Sections"></nav>
 <div id="findOut" role="status" hidden><div id="findNone">No setting found</div><div id="findWin"></div></div>
+<main data-tab="history" hidden>
+<div class="cols side">
+ <div data-panel-col="left">
+  <section data-panel="recent" data-title="Dictations">
+   <div class="hint">Choose one to hear it, transcribe it again or correct it. Type writes it where you were. Audio is kept for one day.</div>
+   <div id="takes"></div>
+   <div class="bs"><button class="b" data-open="history">All dictations</button></div>
+  </section>
+ </div>
+ <div data-panel-col="right">
+  <section data-panel="again" data-title="Transcribe again">
+   <div class="row"><span class="seg big" id="al" role="group" aria-label="Language"></span><button class="mp-btn go" data-take="take_again">Transcribe again</button></div>
+   <div class="row"><label class="k" for="ae">Engine</label><select id="ae" class="w"></select></div>
+   <div class="row"><button class="b" id="play">Play</button><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Place in the recording"><span class="pct long" id="where"></span></div>
+  </section>
+  <section data-panel="compare" data-title="Old and new">
+   <div class="two">
+    <div><select id="oldV" aria-label="Old version"></select><div class="words" id="oldT"></div></div>
+    <div><select id="newV" aria-label="New version"></select><div class="words" id="newT"></div></div>
+   </div>
+   <div class="note" id="takeMsg" role="status"></div>
+   <div class="bs split"><div><button class="b" data-take="take_grammar">Correct grammar</button><button class="b" data-take="take_style">Correct style</button></div>
+    <div><button class="b" data-take="take_copy">Copy</button><button class="b" data-take="take_type">Type at the cursor</button><button class="b" data-take="take_keep">Keep this text</button><button class="b" data-take="take_undo">Undo</button></div></div>
+  </section>
+ </div>
+</div>
+</main>
 <main data-tab="dictate" hidden>
 <div class="cols">
  <div data-panel-col="left">
@@ -107,43 +137,6 @@
    <div class="note" id="fixNote"></div>
    <div class="note" id="fixMsg" role="status"></div>
    <div class="bs" id="undoRow"><button class="b" id="undo" data-do="fix_undo">Undo the last fix</button></div>
-  </section>
- </div>
-</div>
-</main>
-<main data-tab="retranscribe" hidden>
-<div class="cols side">
- <div data-panel-col="left">
-  <section data-panel="takes" data-title="Recordings">
-   <div class="hint">The audio of a dictation is kept for one day.</div>
-   <div id="takes"></div>
-  </section>
- </div>
- <div data-panel-col="right">
-  <section data-panel="again" data-title="Transcribe again">
-   <div class="row"><span class="seg big" id="al" role="group" aria-label="Language"></span><button class="mp-btn go" data-take="take_again">Transcribe again</button></div>
-   <div class="row"><label class="k" for="ae">Engine</label><select id="ae" class="w"></select></div>
-   <div class="row"><button class="b" id="play">Play</button><input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Place in the recording"><span class="pct long" id="where"></span></div>
-  </section>
-  <section data-panel="compare" data-title="Old and new">
-   <div class="two">
-    <div><select id="oldV" aria-label="Old version"></select><div class="words" id="oldT"></div></div>
-    <div><select id="newV" aria-label="New version"></select><div class="words" id="newT"></div></div>
-   </div>
-   <div class="note" id="takeMsg" role="status"></div>
-   <div class="bs split"><div><button class="b" data-take="take_grammar">Correct grammar</button><button class="b" data-take="take_style">Correct style</button></div>
-    <div><button class="b" data-take="take_copy">Copy</button><button class="b" data-take="take_type">Type at the cursor</button><button class="b" data-take="take_keep">Keep this text</button><button class="b" data-take="take_undo">Undo</button></div></div>
-  </section>
- </div>
-</div>
-</main>
-<main data-tab="history" hidden>
-<div class="cols">
- <div data-panel-col="left">
-  <section data-panel="recent" data-title="Last dictations">
-   <div class="hint">A click types it again where you were.</div>
-   <div id="hist"></div>
-   <div class="bs"><button class="b" data-open="history">All dictations</button></div>
   </section>
  </div>
 </div>
@@ -263,16 +256,14 @@ for (const t of tabs) {
   P[name] = Panels.init({root: t, page: "vox-dashboard-" + name, layoutUrl: "/api/layout", toggles: tg, menu});
 }
 Panels.quitApp($("appRow"), {className: "b", run: () => act("quit")});
+// the address, else the tab shown last, else the first one (History); Retranscribe, a tab until v107, is History now
+const firstTab = (hash, saved, names) => [hash, saved].map(n => n === "retranscribe" ? "history" : n).find(n => names.includes(n)) || names[0];
 function showTab() {
-  const known = n => tabs.some(t => t.dataset.tab === n);
-  let name = location.hash.slice(1);
-  if (!known(name)) {
-    name = localStorage.getItem("vox-tab"); if (!known(name)) name = "dictate";
-    history.replaceState(null, "", "#" + name);
-  }
+  const at = location.hash.slice(1), name = firstTab(at, localStorage.getItem("vox-tab"), tabs.map(t => t.dataset.tab));
+  if (name !== at) history.replaceState(null, "", "#" + name);
   localStorage.setItem("vox-tab", name);
   for (const t of tabs) { t.hidden = t.dataset.tab !== name; if (t.hidden) P[t.dataset.tab].max(null); }
-  if (name !== "retranscribe") au.pause(); else { takesAt = ""; if (stamp) drawLive(live); }
+  if (name !== "history") au.pause(); else { takesAt = ""; if (stamp) drawLive(live); }
   for (const a of $("tabs").querySelectorAll("a")) { const on = a.hash === "#" + name; a.classList.toggle("here", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }
 }
 addEventListener("hashchange", () => { all("textarea").forEach(save); $("find").value = ""; search(); });
@@ -400,22 +391,30 @@ function draw(s) {
 }
 const clock = s => Math.floor((s || 0) / 60) + ":" + String((s || 0) % 60).padStart(2, "0");
 function flip(id, on, locked) { const e = $(id); e.classList.toggle("on", !!on); e.setAttribute("aria-checked", String(!!on)); e.disabled = !!locked; }
-function takes(id, list, none, pick) {
-  const key = JSON.stringify(list) + (pick ? takeId : ""); if ($(id).drawn === key) return; $(id).drawn = key;       // not redrawn under the mouse
-  $(id).replaceChildren(...list.map(x => {
-    const b = document.createElement("button"), time = document.createElement("i"), words = document.createElement("span"), tag = document.createElement("em");
-    b.type = "button"; b.className = "take" + (x.failed ? " failed" : ""); b.disabled = !pick && !!x.failed && !x.retry;
-    time.textContent = x.time; words.textContent = x.words; tag.textContent = x.retry ? "retry" : x.tag || "";
-    b.append(time, words);
-    if (pick) {
-      const len = document.createElement("i"); len.textContent = clock(x.seconds); b.append(len);
-      if (x.id === takeId) { b.classList.add("here"); b.setAttribute("aria-current", "true"); }
-      if (x.noisy) { const n = document.createElement("em"); n.className = "noisy"; n.textContent = "noisy"; b.append(n); }
+/// one list, newest first: the dictations whose audio is kept (these can be chosen) and the last five, with audio or not
+function drawList() {
+  const last = new Map((live.history || []).map(x => [x.id, x])), kept = new Set(takeList.map(x => x.id));
+  const list = [...takeList.map(x => ({...x, audio: true, retry: (last.get(x.id) || {}).retry})), ...[...last.values()].filter(x => !kept.has(x.id))].sort((a, b) => a.id < b.id ? 1 : -1);
+  const key = JSON.stringify([list, [...last.keys()], takeId]); if ($("takes").drawn === key) return; $("takes").drawn = key;       // not redrawn under the mouse
+  const el = (tag, text, cls = "") => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
+  $("takes").replaceChildren(...list.map(x => {
+    const d = el("div", "", "dict"), b = el("button", "", "take" + (x.failed ? " failed" : ""));
+    b.type = "button"; b.disabled = !x.audio; b.onclick = () => { takeId = x.id; loadTakes(); };
+    if (!x.audio) b.title = "The audio is gone: it cannot be transcribed again";
+    b.append(el("i", x.time), el("span", x.words));
+    if (x.audio) b.append(el("i", clock(x.seconds)));
+    if (x.id === takeId) { b.classList.add("here"); b.setAttribute("aria-current", "true"); }
+    if (x.noisy) b.append(el("em", "noisy", "noisy"));
+    b.append(el("em", x.tag || "")); d.append(b);
+    if (x.retry || !x.failed) {
+      const t = el("button", x.retry ? "Retry" : "Type", "b side"); t.type = "button";
+      t.title = x.retry ? "Write it down again and type it where you were" : "Type it where you were";
+      t.onclick = () => x.retry ? act("retry_history", x.id) : last.has(x.id) ? act("type_history", x.id) : act("take_type", x.id + " " + x.kept);
+      d.append(t);
     }
-    b.append(tag); b.onclick = () => pick ? pick(x.id) : act(x.retry ? "retry_history" : "type_history", x.id);
-    return b;
+    return d;
   }));
-  if (!list.length) { const d = document.createElement("div"); d.className = "note"; d.textContent = none; $(id).append(d); }
+  if (!list.length) $("takes").append(el("div", "No dictations yet.", "note"));
 }
 function drawLive(l) {
   live = l;
@@ -438,15 +437,14 @@ function drawLive(l) {
   $("fixMsg").textContent = fix.line || ""; $("fixMsg").className = "note" + (fix.ok === false ? " bad" : fix.ok ? " good" : "");
   $("undoRow").hidden = !fix.undo;
   const h = l.history || [];
-  takes("hist", h, "No dictations yet.");
   if (rec) au.pause();                                    // never into his microphone
   const at = JSON.stringify(h) + (l.take || {}).rev;      // a new dictation or a new result: the tab reads again
-  if (at !== takesAt && !document.querySelector("[data-tab=retranscribe]").hidden) { takesAt = at; loadTakes(); }
+  if (at !== takesAt && !document.querySelector("[data-tab=history]").hidden) { takesAt = at; loadTakes(); }
   drawTake();
   $("eng").replaceChildren(...((l.stats || {}).lines || []).map(x => { const d = document.createElement("div"); d.textContent = x; return d; }));
 }
 
-// RETRANSCRIBE: the chosen take, its versions (n from 0; the first is the dictation), two of them side by side
+// TRANSCRIBE AGAIN: the chosen take, its versions (n from 0; the first is the dictation), two of them side by side
 for (const [v, t] of [["en", "English"], ["hr", "Croatian"], ["auto", "Auto"]]) {
   const b = document.createElement("button"); b.type = "button"; b.dataset.v = v; b.textContent = t;
   b.onclick = () => { takeLang = v; takeEngine = null; drawTake(); }; $("al").append(b);
@@ -514,7 +512,7 @@ function fill(e, list, value) {
   e.value = value;
 }
 function drawTake() {
-  takes("takes", takeList, "No recordings from the last day.", id => { takeId = id; loadTakes(); });
+  drawList();
   const j = live.take || {}, V = take ? take.versions : [], old = V[oldN], neu = newN === null ? null : V[newN], work = V[workN()];
   const list = (options["engine_" + takeLang] || []).filter(x => x.v);
   fill($("ae"), list, takeEngine || settings["engine_" + takeLang]);      // takeEngine: chosen for one run; else the engine set for the language
