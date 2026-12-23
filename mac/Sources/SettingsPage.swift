@@ -363,6 +363,19 @@ final class SettingsWeb: NSObject, WKNavigationDelegate {
         return c.url!
     }
 
+    /// v105 (Marko, 23.12.2026: "when I open my web menu ... it opens up in our browser, independent of Chrome, but it's still
+    /// opening in Chrome"): EVERY page of ours opens through Mantra Browser; the default browser only when it is not installed
+    static func openInBrowser(_ page: URL) {
+        var c = URLComponents()
+        c.scheme = "mantrabrowser"; c.host = "open"
+        c.queryItems = [URLQueryItem(name: "address", value: page.absoluteString), URLQueryItem(name: "title", value: "Vox to Txt (Mantra) v\(appVersion)")]
+        if let call = c.url, NSWorkspace.shared.urlForApplication(toOpen: call) != nil, NSWorkspace.shared.open(call) {
+            appendLog("page \(page.path): in Mantra Browser"); return
+        }
+        appendLog("page \(page.path): Mantra Browser is not installed, the default browser")
+        NSWorkspace.shared.open(page)
+    }
+
     /// tab nil = the one it showed last (the page remembers it)
     func show(tab: String? = nil) {
         let call = SettingsWeb.browserCall(tab: tab)

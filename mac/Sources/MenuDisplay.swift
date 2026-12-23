@@ -76,7 +76,7 @@ final class MenuDisplay: NSObject {
     }
     var button: NSStatusBarButton? { item?.button }
     @objc func panelClicked() { appendLog("menu bar: click, the settings page"); openPage() }
-    func openPage() { NSWorkspace.shared.open(SettingsPage.settingsURL) }
+    func openPage() { SettingsWeb.openInBrowser(SettingsPage.settingsURL) }
     /// where the item is on the screen (v52: a click on it while suggestions show must not count as a click elsewhere)
     var itemFrame: NSRect? { item?.button?.window?.frame }
 
