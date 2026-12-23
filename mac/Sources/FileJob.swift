@@ -239,7 +239,7 @@ enum FileJobs {
             let r = once(spec, wav: wav, url: url, lang: lang, seconds: seconds)
             switch r {
             case .success:
-                Quota.add(spec, seconds: seconds)
+                if spec.id != "google_chirp" { Quota.add(spec, seconds: seconds) }      // v104: Chirp is counted at each request
                 return r
             case .failure(let e):
                 appendLog("file job \(job.id): \(spec.id) attempt \(tries) failed: \(e.message)")

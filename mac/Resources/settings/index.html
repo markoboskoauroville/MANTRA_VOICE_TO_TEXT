@@ -151,6 +151,10 @@
 <main data-tab="engines" hidden>
 <div class="cols">
  <div data-panel-col="left">
+  <section data-panel="english" data-title="English now">
+   <div class="row"><span class="l"><span id="enNow"></span><small id="enWhy"></small></span></div>
+   <div class="row"><span class="l">Wispr Flow first<small>The English key starts and stops Wispr Flow, and Wispr types. When its free words are used up, the English engine below takes over until they are back.</small></span><button class="mp-switch" data-k="wispr" aria-label="Wispr Flow first"></button></div>
+  </section>
   <section data-panel="engines" data-title="Engines">
    <div class="row"><label class="k" for="e1">English</label><select id="e1" class="w" data-k="engine_en"></select></div>
    <div class="row"><label class="k" for="e2">Croatian</label><select id="e2" class="w" data-k="engine_hr"></select></div>
@@ -160,6 +164,9 @@
  <div data-panel-col="right">
   <section data-panel="route" data-title="Route and engine keys">
    <div class="row"><span class="l">Frankfurt relay<small id="rt"></small></span><button class="mp-switch" data-k="frankfurt" aria-label="Frankfurt relay"></button></div>
+   <div class="row"><span class="l">Lock to one account<small>On: Chirp 3 uses only the account below. Off: it goes on to the next account when one is used up.</small></span><button class="mp-switch" data-k="chirp_lock" aria-label="Lock to one account"></button></div>
+   <div class="row"><label class="k" for="ca">Account</label><select id="ca" class="w" data-k="chirp_account"></select></div>
+   <div class="hint" id="chUse"></div>
    <div class="row"><span class="l">Chirp 3 region<small>Where Google writes it down. Europe is faster from here.</small></span><span class="seg" data-k="chirp_region" data-seg="eu:Europe,us:US"></span></div>
    <div class="row"><span class="l">Chirp 3 while you talk<small>Each sentence is sent at its pause. Needs Cut at pauses.</small></span><button class="mp-switch" data-k="chirp_talking" aria-label="Chirp 3 while you talk"></button></div>
    <div class="pr" id="pr"></div>
@@ -359,6 +366,8 @@ async function load(force) {
 function draw(s) {
   options = s.options || {}; settings = s.settings;
   drawLive(s.live || {});
+  $("chUse").textContent = s.chirp || "";
+  if (s.english) { $("enNow").textContent = "English is written by " + s.english.now; $("enNow").style.color = s.english.wispr ? "#33D17A" : "#fff"; $("enWhy").textContent = s.english.why; }
   for (const b of all("[data-other]")) {           // a program not on this Mac is said so, never a dead button
     const o = (s.others || []).find(x => x.id === b.dataset.other), on = !!o && o.installed;
     b.hidden = !on; b.closest(".row").querySelector("[data-other-no]").hidden = on;

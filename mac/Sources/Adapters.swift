@@ -138,7 +138,10 @@ enum Adapters {
 
     // MARK: Google Chirp 3 on the v2 API (a service account: OAuth by a signed token)
     static func chirp(_ wav: Data, lang: String) -> Result<String, EngineError> {
-        Ring.run(.chirp) { key -> Ring.Outcome<String> in
+        // v104 (S, 23.12.2026): EN, HR and AUTO count together, per account (ChirpAccounts): every request passes here
+        let secs = Double(wav.count) / 32000
+        guard !Keys.entries(.chirp).isEmpty else { return .failure(EngineError("Chirp 3: no account with free minutes left, not sent")) }
+        return Ring.run(.chirp) { key -> Ring.Outcome<String> in
             let project = ((try? JSONSerialization.jsonObject(with: Data(key.utf8))) as? [String: Any])?["project_id"] as? String ?? ""
             guard !project.isEmpty else { return .fail(Failure(status: 401, body: "no project id in the service account", headers: [:])) }
             switch Chirp.token(key) {
@@ -146,10 +149,11 @@ enum Adapters {
             case .success(let tok):
                 let codes = lang == "en" ? ["en-US"] : lang == "hr" ? ["hr-HR"] : ["auto"]
                 let b: [String: Any] = ["config": ["autoDecodingConfig": [String: Any](), "languageCodes": codes, "model": "chirp_3"], "content": wav.base64EncodedString()]
+                guard ChirpAccounts.reserve(project, secs) else { return .fail(Failure(status: 500, body: "free minutes used up, not sent", headers: [:])) }
                 let r = request(Chirp.address(project: project),
                                 headers: ["Authorization": "Bearer " + tok, "Content-Type": "application/json"], body: jsonBody(b))
                 return .from(Chirp.race(after: Chirp.late(Double(wav.count) / 32000), good: { $0.status == 200 },
-                                        { call(r, timeout: 20) }, { call(r, timeout: 20, on: Chirp.spare) })) { googleWords($0) }
+                                        { call(r, timeout: 20) }, { ChirpAccounts.reserve(project, secs) ? call(r, timeout: 20, on: Chirp.spare) : (0, Data(), [:], "no answer, and no free minutes to ask twice") })) { googleWords($0) }
             }
         }
     }

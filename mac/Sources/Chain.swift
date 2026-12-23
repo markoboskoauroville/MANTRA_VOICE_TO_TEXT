@@ -12,7 +12,10 @@ enum Chain {
         // v14 (Marko, 10.11.2026: "If key is exhausted, go in the next key of the same provider. Change models automatically never
         // do that."): only the engine picked runs. Its keys rotate inside Ring (same provider only); a network error or timeout
         // waits 3 s and tries the same engine again, up to 10 times, the status shown; then the take stops and stays in History.
-        guard let spec = Catalog.byId(h.id) else { return .failure(EngineError("unknown engine \(h.id)")) }
+        // v104: the hard stop at Chirp's free minutes, at every piece of a take, in every language (S, 23.12.2026: "never a paid one")
+        let id = EnglishRoad.engine(h.id, lang: h.lang, seconds: seconds)
+        if id != h.id { appendLog("engine \(h.id): its free minutes are used up, \(id) writes this one") }
+        guard let spec = Catalog.byId(id) else { return .failure(EngineError("unknown engine \(h.id)")) }
         var tries = 0
         let runStart = Date()
         var test = UserDefaults.standard.integer(forKey: "testNetFail")     // test mode: the first N attempts fail as if offline
@@ -24,7 +27,7 @@ enum Chain {
             else { r = once(spec, source: source, wav: wav, lang: h.lang, seconds: seconds, note: note) }
             switch r {
             case .success:
-                Quota.add(spec, seconds: seconds)
+                if spec.id != "google_chirp" || Frankfurt.runsThere(spec.id) && Frankfurt.on { Quota.add(spec, seconds: seconds) }      // v104: Chirp is counted at each request (Adapters)
                 if !note.piece, case .success(let said) = r { Stats.afterTake(spec.id, h.lang, text: said, secs: Date().timeIntervalSince(runStart)) }   // v24
                 note.used = spec.short + " " + h.lang.uppercased()
                 appendLog(String(format: "engine %@ (%@) %.1f s, attempt %d", spec.id, h.lang, Date().timeIntervalSince(t0), tries))

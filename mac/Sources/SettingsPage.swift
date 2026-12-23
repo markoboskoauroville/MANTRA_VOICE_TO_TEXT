@@ -74,6 +74,8 @@ enum SettingsPage {
     }
 
     static let switches: [String: (() -> Bool, (Bool) -> Void)] = [
+        "chirp_lock": ({ ChirpAccounts.locked }, { ChirpAccounts.locked = $0 }),
+        "wispr": ({ Wispr.on }, { Wispr.on = $0 }),
         "cut": ({ Chunker.on }, { Chunker.on = $0 }),
         "chirp_talking": ({ Chirp.whileTalking }, { Chirp.whileTalking = $0 }),
         "corrections": ({ Fix.on }, { Fix.on = $0 }),
@@ -95,7 +97,7 @@ enum SettingsPage {
         })]
 
     static let keys = switches.keys.sorted() + ["language", "engine_en", "engine_hr", "engine_auto", "text_en", "text_hr", "text_auto",
-        "model_en", "model_hr", "model_auto", "style_button", "cut_seconds", "chirp_region", "names", "additions", "key_en", "key_hr",
+        "model_en", "model_hr", "model_auto", "style_button", "cut_seconds", "chirp_region", "chirp_account", "names", "additions", "key_en", "key_hr",
         "suggest_model", "mic", "speaker", "start_volume", "stop_volume"]
 
     /// nil = done; otherwise why not. On the main thread.
@@ -129,6 +131,9 @@ enum SettingsPage {
             case "start_volume", "stop_volume":
                 guard let n = number(v, 0...100) else { return "the level is 0 to 100" }
                 if key == "start_volume" { Prefs.startVolume = Float(n / 100) } else { Prefs.stopVolume = Float(n / 100) }
+            case "chirp_account":
+                guard let p = text(v), ChirpAccounts.allowed.contains(p), ChirpAccounts.found()[p] != nil else { return "that account is kept out, or its file is missing" }
+                ChirpAccounts.picked = p
             case "chirp_region":
                 guard let r = text(v), Chirp.regions.contains(where: { $0.0 == r }) else { return "the region is eu or us" }
                 Chirp.region = r
@@ -187,6 +192,7 @@ enum SettingsPage {
         o["style_button"] = StyleButtonEngine.choices.map { option($0.rawValue, $0.menuTitle) }
         s["cut_seconds"] = Chunker.pauseSeconds
         s["chirp_region"] = Chirp.region
+        s["chirp_account"] = ChirpAccounts.picked; o["chirp_account"] = ChirpAccounts.options()
         s["names"] = Prefs.names; s["additions"] = Prefs.extra
         s["key_en"] = HotKey.chosen; s["key_hr"] = HotKey.chosenHR
         o["key_en"] = HotKey.keys.map { option($0.0, $0.0, $0.0 != HotKey.chosenHR) }
@@ -211,7 +217,7 @@ enum SettingsPage {
                 "route": Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct",
                 "voice_label": VoiceWords.label,
                 "voice_blocked": VoiceWords.enabled && !(VoiceWords.authorized && VoiceWords.micAllowed),
-                "stats": QuickPanel.recentStats, "others": Exclusive.othersState(), "live": QuickPanel.state()]
+                "stats": QuickPanel.recentStats, "others": Exclusive.othersState(), "english": Wispr.state(), "chirp": ChirpAccounts.line, "live": QuickPanel.state()]
     }
     /// changes when the page's files change (an update): an open page then loads itself again
     static let stamp: String = {

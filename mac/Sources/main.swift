@@ -275,6 +275,12 @@ final class Stripe: NSObject {
     }
 
     func keyPressed(lang: String) {
+        // v104: the English key is Wispr Flow's while it has free words; else (or when its microphone stays off) Vox records
+        if !recorder.recording && !busy && !goPending, Wispr.press(english: lang == "en", fallback: { [weak self] in self?.ownKey(lang: lang) }) { return }
+        ownKey(lang: lang)
+    }
+
+    private func ownKey(lang: String) {
         if !recorder.recording && !busy {
             let now = HearEngine.current.lang
             let want = lang                 // Marko, 17.11.2026: "I don't want to use Auto in this F1 F2. Forget Auto."
@@ -792,6 +798,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let l = SystemAudioLive.shared
             appendLog(inputChanged ? "system input: \(l.input?.name ?? "none")" : "system output: \(l.output?.name ?? "none")")
         }
+        Wispr.start()                // v104: Wispr Flow beside Vox while it is the English engine
         Exclusive.start()            // v16: Speechify closed at start; closes this app when Speechify opens
         Stats.seedOnce()             // v24: speed and quality in the engine names; the live test of 15.11.2026 goes in once
         Stats.seed28()               // v28: the engine test of 15.11.2026 (11 engines, 3 takes each)
@@ -803,7 +810,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // closing a window leaves the app ON; the star's open (a reopen) opens the settings page (v100)
-    func applicationWillTerminate(_ n: Notification) { stripe.releaseKeys(); Duck.up(force: true); TakeMark.set(false); LocalModel.stop() }
+    func applicationWillTerminate(_ n: Notification) { Wispr.stop(); stripe.releaseKeys(); Duck.up(force: true); TakeMark.set(false); LocalModel.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         MenuDisplay.shared.openPage()
@@ -1070,6 +1077,8 @@ if CommandLine.arguments.contains("--selftest") {
     let keyLines = HotKey.lines(en: "F5", hr: "F6")        // v93: both keys, from the settings
     t("keys: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") })
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
+    for (name, ok) in ChirpAccounts.selfTests() { t("chirp account: " + name, ok) }       // v104
+    for (name, ok) in EnglishRoad.selfTests() { t("english road: " + name, ok) }       // v104
     for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }

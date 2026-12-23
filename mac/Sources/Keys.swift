@@ -75,7 +75,11 @@ enum Keys {
         return d
     }
 
-    static func entries(_ p: Provider) -> [KeyEntry] { lock.lock(); defer { lock.unlock() }; return all()[p.rawValue] ?? [] }
+    static func entries(_ p: Provider) -> [KeyEntry] {
+        if p == .chirp, ChirpAccounts.managed { return ChirpAccounts.entries() }      // v104
+        return stored(p)
+    }
+    private static func stored(_ p: Provider) -> [KeyEntry] { lock.lock(); defer { lock.unlock() }; return all()[p.rawValue] ?? [] }
     static func get(_ p: Provider) -> [String] { entries(p).map(\.key) }
 
     @discardableResult
@@ -93,7 +97,7 @@ enum Keys {
     // Keys found in a file are added after the ones already held, each once (keyring.md §4: de-duplicate on import);
     // a key already held gets the file's title when it had none.
     static func add(_ p: Provider, _ found: [KeyEntry]) -> Int {
-        var have = entries(p)
+        var have = stored(p)
         var new = 0
         for f in found {
             if let i = have.firstIndex(where: { $0.key == f.key }) {
@@ -240,7 +244,7 @@ enum Ring {
         let list = Keys.entries(p)
         let m = memory(p)
         var ordered = list
-        if let cur = m.current, let i = ordered.firstIndex(where: { fingerprint($0.key) == cur }) {
+        if !(p == .chirp && ChirpAccounts.managed), let cur = m.current, let i = ordered.firstIndex(where: { fingerprint($0.key) == cur }) {
             ordered = Array(ordered[i...]) + Array(ordered[..<i])
         }
         let good = ordered.filter { usable(m.states[fingerprint($0.key)]) }

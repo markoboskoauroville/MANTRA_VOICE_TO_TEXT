@@ -184,8 +184,16 @@ enum Quota {
         return (d["start"] ?? 0) >= windowStart(s.reset, now).timeIntervalSince1970 ? (d["seconds"] ?? 0) : 0
     }
 
+    private static let lock = NSRecursiveLock()              // v104: the pieces of a take are sent side by side
+    /// v104: Chirp's minutes are counted BEFORE each request, one counter for every language; false = the free minutes are over, not sent
+    static func reserveChirp(_ seconds: Double, limit: Double? = nil, _ now: Date = Date()) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let c = Catalog.byId("google_chirp"), used(c, now) + seconds <= (limit ?? c.freeSeconds - EnglishRoad.margin) else { return false }
+        add(c, seconds: seconds, now); return true
+    }
     static func add(_ s: EngineSpec, seconds: Double, _ now: Date = Date()) {
         guard !s.local, !s.paid else { return }
+        lock.lock(); defer { lock.unlock() }
         var all = UserDefaults.standard.dictionary(forKey: "quotaUsed") ?? [:]
         let was = used(s, now)
         all[s.id] = ["start": windowStart(s.reset, now).timeIntervalSince1970, "seconds": was + seconds]
@@ -195,6 +203,7 @@ enum Quota {
     static func canAfford(_ s: EngineSpec, seconds: Double) -> Bool {
         if s.local { return true }
         if s.paid { return false }
+        if s.id == "google_chirp", ChirpAccounts.managed { return !ChirpAccounts.open(seconds: seconds, margin: 0).isEmpty }      // v104
         return used(s) + seconds <= s.freeSeconds
     }
 }
@@ -233,7 +242,8 @@ struct HearEngine: Equatable {
             }
             let lang = d.string(forKey: "hearLang") ?? "auto"
             // v42: AUTO has its own engine slot (engine_auto, seeded from engine_hr); EN and HR each their own
-            return HearEngine(id: Slot.engine(lang), lang: lang)
+            // v104: past Chirp's free minutes, in every language, = the next free engine (EnglishRoad)
+            return HearEngine(id: EnglishRoad.engine(Slot.engine(lang), lang: lang), lang: lang)
         }
         set {
             UserDefaults.standard.set(newValue.lang, forKey: "hearLang")
@@ -241,6 +251,6 @@ struct HearEngine: Equatable {
         }
     }
 
-    static func setEngine(_ id: String) { var h = current; h.id = id; current = h }
+    static func setEngine(_ id: String) { current = HearEngine(id: id, lang: current.lang) }
     static func setLang(_ lang: String) { UserDefaults.standard.set(lang, forKey: "hearLang") }
 }
