@@ -1,3 +1,7 @@
+**v103, 23.12.2026: SETTINGS OPEN IN MANTRA BROWSER. BUILT (run 51264481973, second try: no Mac runner), INSTALLED.**
+- `SettingsWeb.show` calls `mantrabrowser://open` (menu, gear, search result, /api/open); own window only without the browser. Mantra Browser never counts as "the app in front" for typing again.
+- Proven: `zsh tests/mb3_check.sh <folder>` on the installed app, shots/v103_in_mantra_browser.png. The gear was run by its action (/api/do settings), not by a mouse click. NOT tried: playing a take or "Type at the cursor" inside the browser.
+
 **v102, 23.12.2026: "Quit app" and "Use another voice to text" in the settings page. INSTALLED and tested live.**
 - Settings tab: App panel has Quit app (shared `Panels.quitApp`); a new panel starts Wispr Flow or Speechify and closes Vox and the third one (`Exclusive.others`).
 - Build: run 51250927782 (the first try got no Mac runner; rerun, green). Release v102 Latest.
