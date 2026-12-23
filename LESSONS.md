@@ -1,5 +1,12 @@
 # Lessons
 
+## v106 (23.12.2026): a key that gets lost, and a test that typed in the wrong place
+- A hot key that "sometimes" does not come: list the taps (CGGetEventTapList gives owner and order) and record at the head. A key seen there and not by RegisterEventHotKey was taken by a filter in between; take it at the head.
+- Macro Recorder's guard swallows every other program's keys while it stands (its own posts are marked). A program that answers a sent key with keys of its own (Vox -> Wispr, Wispr's paste) needs the lock with `"keys": "pass"`: this also explains VW2's empty TextEdit.
+- A dictation test must end the take when a step fails. Mine stopped after the first F1, Vox went on recording and its words were pasted into Marko's Claude box.
+- In a zsh function `$0` is the function's name: take the script's folder once, at the top.
+- A change of behaviour (v105) must also run every script in .github/ci before the push: they take a second.
+
 ## v100 (22.12.2026): removing a window that 20 files know
 - `swiftc -frontend -parse` finds only broken syntax. A call to something deleted (`strip.hide()`, `stripe.refresh()`) passes it: list the deleted members from the old file and search the new sources for each one, the self test in main.swift included (`HotKey.hint` stopped v100 there).
 - A pin that searches for a bare word catches innocent names ("autohide" is in `autohidesScrollers`): pin the quoted key.

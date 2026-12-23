@@ -1,3 +1,11 @@
+**v106, 23.12.2026: F1 IS CONTROL+COMMAND TO WISPR FLOW, START AND STOP. BUILT (run 51288235266), INSTALLED, tested live.** Includes v105 (menu click through Mantra Browser), which never got a release: an outdated CI check stopped it.
+- `EnglishKey` (EnglishRoad.swift): while Wispr is the English engine, F1 is taken by a TapGuard filter ("vox talk key") at the HEAD of the session taps, before Wispr's and G815 Lights' filters; put in front again when Wispr starts later. The Carbon hot key stays for whatever the tap does not take. F2 is as before.
+- Start and stop send Wispr's own Command+Control (55+59). It is a toggle, so stop sends it only while Wispr's microphone is on; the stop LINK stays for a late start and for a microphone still on 1.2 s later.
+- Measured with Marko's finger (09:20, v104): a real F1 (122, Fn flag) reached the head of the taps 2 of 2 times, the hot keys only once. NOT proven: which program eats the lost ones (real F1 presses also stopped Wispr at 09:20:57 and 09:21:07, so Wispr does not always).
+- Proven on v106: `zsh tests/wispr_f1_live.sh <folder>` 3 of 3 in TextEdit, microphone off after 0.47 to 0.53 s; and three takes with Claude in front (09:45:12, 09:45:19, 09:48:05) that no macro sent, each stopped by F1.
+- NOT proven: the menu bar click of v105 by hand; the filter going back in front after Wispr restarts (self test of the rule only). Seen once, not looked into: a take at 09:48:23 that ended by itself in the same second.
+- While a Macro Recorder guard stands, it swallows Vox's Command+Control: Vox then records itself with Chirp and rests Wispr for 15 minutes (page switch "Wispr Flow first" off and on clears it).
+
 **v103, 23.12.2026: SETTINGS OPEN IN MANTRA BROWSER. BUILT (run 51264481973, second try: no Mac runner), INSTALLED.**
 - `SettingsWeb.show` calls `mantrabrowser://open` (menu, gear, search result, /api/open); own window only without the browser. Mantra Browser never counts as "the app in front" for typing again.
 - Proven: `zsh tests/mb3_check.sh <folder>` on the installed app, shots/v103_in_mantra_browser.png. The gear was run by its action (/api/do settings), not by a mouse click. NOT tried: playing a take or "Type at the cursor" inside the browser.
