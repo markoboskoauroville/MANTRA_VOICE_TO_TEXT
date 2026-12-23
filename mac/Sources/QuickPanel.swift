@@ -304,7 +304,8 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             if Retake.job != nil { return "wait, a dictation is still being worked on" }
             p.close()
             if a == "use_other" { return Exclusive.use(value) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { menuBar.quit() }       // v102: the page gets its answer first
+            let soon: DispatchTime = DispatchTime.now() + .milliseconds(300)
+            DispatchQueue.main.asyncAfter(deadline: soon, execute: { () -> Void in menuBar.quit() })       // v102: the page gets its answer first
         default: return "unknown action \(a)"
         }
         return nil
