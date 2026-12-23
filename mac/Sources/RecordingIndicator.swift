@@ -11,7 +11,8 @@ import Accelerate
 // VG1b (Marko, 23.12.2026: "I need to see the overlay showing which language I am dictating in"): left of the bars stands EN or HR,
 // the language the take has at this moment (read on every tick, never kept from its start).
 // v112 (Marko, 23.12.2026: "THE STATUS I CAN SEE ON MENU BAR SHOULD BE ALSO UNDER BLOB"): while a take waits for its text, the menu bar's
-// own line (StatusLine, its words and colour) stands under the ellipse, read on every tick; the ellipse is raised by that band only then.
+// own line (StatusLine, its words and colour) stands at the ellipse, read on every tick. v113 (Marko, 23.12.2026: "copy the status from the
+// menu bar to this wave, at the top, and the model at the bottom"): the status above the wave, the model below; only then is it raised.
 // Test hook `.indicator` (userInfo seconds): shows it for N seconds fed by a temporary microphone session, no take.
 final class RecordingIndicator {
     static let shared = RecordingIndicator()
@@ -22,7 +23,8 @@ final class RecordingIndicator {
     private weak var stripe: Stripe?
     private var panel: NSPanel?
     private var view: BarsView?
-    private var note: NoteView?             // v112: the menu bar's line under the ellipse
+    private var note: NoteView?             // v112: the menu bar's line, above the wave
+    private var modelNote: NoteView?        // v113: the take's model, below it
     private var noteLogged = ""
     private var timer: Timer?
     private var shown = false
@@ -90,7 +92,7 @@ final class RecordingIndicator {
         let taking = taking0 || (testing && testState == "recording")
         let paused = paused0 || (testing && testState == "paused")
         let working = working0 || (testing && testState == "transcribing")
-        mirror(working ? stripe?.statusLine : nil)          // v112: before show, so it comes up at its right size
+        mirror(working ? stripe?.statusLine : nil, model: stripe?.takeModel ?? "")          // v112: before show, so it comes up at its right size
         if taking {
             if !shown { show(taking0 ? "take" : "hook") }
             RecordingIndicator.lock.lock(); let db = RecordingIndicator.latest; RecordingIndicator.lock.unlock()
@@ -132,11 +134,11 @@ final class RecordingIndicator {
             v.layer?.masksToBounds = true
             v.layer?.borderWidth = 0.5
             v.layer?.borderColor = NSColor(white: 1, alpha: 0.15).cgColor
-            let both = NSView(frame: r), under = NoteView(frame: .zero)
-            both.addSubview(v); both.addSubview(under)
+            let both = NSView(frame: r), above = NoteView(frame: .zero), below = NoteView(frame: .zero)
+            both.addSubview(v); both.addSubview(above); both.addSubview(below)
             p.contentView = both
-            panel = p; view = v; note = under
-            mirror(stripe.flatMap { !$0.recorder.recording && $0.busy ? $0.statusLine : nil })
+            panel = p; view = v; note = above; modelNote = below
+            mirror(stripe.flatMap { !$0.recorder.recording && $0.busy ? $0.statusLine : nil }, model: stripe?.takeModel ?? "")
         }
         let r = place(sc)
         view?.reset()
@@ -147,58 +149,64 @@ final class RecordingIndicator {
         appendLog("indicator: shown (\(why)) on screen \(idx) by rule \(rule), frame \(NSStringFromRect(r))")
     }
 
-    /// v112: the text under the ellipse is the menu bar's line itself; nil = no text (recording, paused)
-    private func mirror(_ line: StatusLine?) {
-        guard let n = note, n.show(line), shown else { return }
+    /// v112: the text is the menu bar's line itself; nil = no text (recording, paused). v113: it stands above the wave, the model below.
+    private func mirror(_ line: StatusLine?, model: String) {
+        guard let n = note, let m = modelNote else { return }
+        let a = n.show(line?.stringValue ?? "", line?.textColor), b = m.show(line == nil ? "" : model, .white)
+        guard a || b, shown else { return }
         if let f = shownOn, let sc = NSScreen.screens.first(where: { $0.frame == f }), let p = panel,
-           p.frame.size != RecordingIndicator.size(n.textWidth, within: sc.visibleFrame.width) { _ = place(sc) }
+           p.frame.size != RecordingIndicator.size(n, m, within: sc.visibleFrame.width) { _ = place(sc) }
         let words = n.text.drop { $0 == " " || Stripe.braille.contains(String($0)) }
-        if !words.isEmpty, words != noteLogged { noteLogged = String(words); appendLog("indicator: under the ellipse: \(words)") }
+        if !words.isEmpty, words != noteLogged { noteLogged = String(words); appendLog("indicator: above the wave: \(words), below: \(m.text)") }
     }
 
-    /// the panel: the ellipse alone, or raised by the band of the text under it
-    static func size(_ textWidth: CGFloat, within: CGFloat) -> NSSize {
-        textWidth == 0 ? NSSize(width: W, height: H) : NSSize(width: min(within - 40, max(W, textWidth + 24)), height: H + 4 + NoteView.H)
+    /// the panel: the ellipse alone, or with the band of the status above it and the band of the model below it
+    static func size(_ status: NoteView?, _ model: NoteView?, within: CGFloat) -> NSSize {
+        let s = status?.textWidth ?? 0, m = model?.textWidth ?? 0, band = NoteView.H + 4
+        return NSSize(width: min(within - 40, max(W, s > 0 ? s + 24 : 0, m > 0 ? m + 24 : 0)), height: H + (s > 0 ? band : 0) + (m > 0 ? band : 0))
     }
-    private static func arrange(_ size: NSSize, _ bars: NSView?, _ note: NSView?) {
-        bars?.frame = NSRect(x: ((size.width - W) / 2).rounded(), y: size.height - H, width: W, height: H)
-        note?.frame = NSRect(x: 0, y: 0, width: size.width, height: size.height > H ? NoteView.H : 0)
+    private static func arrange(_ size: NSSize, _ bars: NSView?, _ status: NoteView?, _ model: NoteView?) {
+        let low: CGFloat = (model?.textWidth ?? 0) > 0 ? NoteView.H + 4 : 0
+        bars?.frame = NSRect(x: ((size.width - W) / 2).rounded(), y: low, width: W, height: H)
+        status?.frame = NSRect(x: 0, y: low + H + 4, width: size.width, height: NoteView.H)
+        model?.frame = NSRect(x: 0, y: 0, width: size.width, height: NoteView.H)
     }
     private func place(_ sc: NSScreen) -> NSRect {
-        let vf = sc.visibleFrame, s = RecordingIndicator.size(note?.textWidth ?? 0, within: vf.width)
+        let vf = sc.visibleFrame, s = RecordingIndicator.size(note, modelNote, within: vf.width)
         let r = NSRect(x: (vf.midX - s.width / 2).rounded(), y: vf.minY + 14, width: s.width, height: s.height)
         panel?.setFrame(r, display: false)
-        RecordingIndicator.arrange(s, view, note)
+        RecordingIndicator.arrange(s, view, note, modelNote)
         return r
     }
 
     /// --blob-shot: the waiting look, drawn off screen
-    static func shot(to url: URL, text: String) -> Bool {
-        let line = StatusLine.make(), n = NoteView(frame: .zero), b = BarsView(frame: .zero)
-        line.stringValue = Stripe.barLine(text, spin: 3); line.textColor = Ink.amber
-        _ = n.show(line)
-        let s = size(n.textWidth, within: 1512), both = NSView(frame: NSRect(origin: .zero, size: s))
-        arrange(s, b, n); both.addSubview(b); both.addSubview(n)
+    static func shot(to url: URL, text: String, model: String) -> Bool {
+        let n = NoteView(frame: .zero), m = NoteView(frame: .zero), b = BarsView(frame: .zero)
+        _ = n.show(Stripe.barLine(text, spin: 3), Ink.amber); _ = m.show(model, .white)
+        let s = size(n, m, within: 1512), all = NSView(frame: NSRect(origin: .zero, size: s))
+        arrange(s, b, n, m)
+        for v in [b, n, m] as [NSView] { all.addSubview(v) }
         b.mode = 2; b.take([])
-        guard let rep = both.bitmapImageRepForCachingDisplay(in: both.bounds) else { return false }
-        both.cacheDisplay(in: both.bounds, to: rep)
+        guard let rep = all.bitmapImageRepForCachingDisplay(in: all.bounds) else { return false }
+        all.cacheDisplay(in: all.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]), (try? png.write(to: url)) != nil else { return false }
-        print("ellipse with its text: \(Int(s.width))x\(Int(s.height)) pt, \(n.text)")
+        print("wave with its texts: \(Int(s.width))x\(Int(s.height)) pt, above: \(n.text), below: \(m.text)")
         return true
     }
 
     // MARK: --selftest
     static func selfTests() -> [(String, Bool)] {
-        let bar = StatusLine.make(), n = NoteView(frame: .zero)
+        let bar = StatusLine.make(), n = NoteView(frame: .zero), m = NoteView(frame: .zero)
         let waits = ["writing it down…", "Chirp 3: no connection, trying again in 3 s (1 of 10)", "auto correct (Claude Opus)…"]
         let same = waits.enumerated().allSatisfy { i, w in
-            bar.stringValue = Stripe.barLine(w, spin: i); bar.textColor = Ink.amber
-            _ = n.show(bar)
-            return n.text == bar.stringValue && n.text.hasSuffix(w) && size(n.textWidth, within: 1512).width >= n.textWidth + 24
+            bar.stringValue = Stripe.barLine(w, spin: i)
+            _ = n.show(bar.stringValue, Ink.amber); _ = m.show("Chirp 3 EN", .white)
+            let s = size(n, m, within: 1512)
+            return n.text == bar.stringValue && n.text.hasSuffix(w) && m.text == "Chirp 3 EN" && s.width >= n.textWidth + 24 && s.height == H + 2 * (NoteView.H + 4)
         }
-        _ = n.show(nil)
-        return [("under the ellipse: the menu bar's text in each waiting state", same),
-                ("under the ellipse: nothing while he dictates, the size as before", n.text.isEmpty && size(n.textWidth, within: 1512) == NSSize(width: W, height: H))]
+        _ = n.show("", nil); _ = m.show("", nil)
+        return [("around the wave: the menu bar's text above and the model below, in each waiting state", same),
+                ("around the wave: nothing while he dictates, the size as before", n.text.isEmpty && m.text.isEmpty && size(n, m, within: 1512) == NSSize(width: W, height: H))]
     }
 
     /// v65: the screen of the text cursor (FocusScreen: insertion point, focused element, focused window, the mouse last);
@@ -257,26 +265,26 @@ final class RecordingIndicator {
     }
 }
 
-/// v112: the band under the ellipse
+/// v112: a band of text at the ellipse, as wide as its words
 final class NoteView: NSView {
     static let H: CGFloat = 20
     private var words = NSAttributedString()
     var text: String { words.string }
     var textWidth: CGFloat { words.length == 0 ? 0 : ceil(words.size().width) }
     /// true when the text changed
-    func show(_ line: StatusLine?) -> Bool {
-        let t = line?.stringValue ?? ""
+    func show(_ t: String, _ color: NSColor?) -> Bool {
         guard t != text else { return false }
         let cut = NSMutableParagraphStyle(); cut.lineBreakMode = .byTruncatingTail; cut.alignment = .center
         words = NSAttributedString(string: t, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold),
-                                                           .foregroundColor: line?.textColor ?? .white, .paragraphStyle: cut])
+                                                           .foregroundColor: color ?? .white, .paragraphStyle: cut])
         needsDisplay = true
         return true
     }
     override func draw(_ r: NSRect) {
         guard words.length > 0 else { return }
         NSColor(calibratedWhite: 0.08, alpha: 0.88).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        let w = min(bounds.width, textWidth + 24), band = NSRect(x: (bounds.width - w) / 2, y: 0, width: w, height: bounds.height)
+        NSBezierPath(roundedRect: band, xRadius: band.height / 2, yRadius: band.height / 2).fill()
         let h = ceil(words.size().height)
         words.draw(with: NSRect(x: 12, y: (bounds.height - h) / 2, width: bounds.width - 24, height: h), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }

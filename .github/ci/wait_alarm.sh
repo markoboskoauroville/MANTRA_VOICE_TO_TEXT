@@ -8,6 +8,7 @@ fail() { echo "FAIL: $1"; bad=1; }
 TICK=$(sed -n '/private func tick()/,/^    }/p' RecordingIndicator.swift)
 echo "$TICK" | grep -q 'statusLine' || fail "the ellipse does not read the menu bar's own line"
 grep -v 'let waits = \|text: ' RecordingIndicator.swift | grep -nE '"[^"]*(writing it down|auto correct)' && fail "the ellipse has a wording of its own"
+echo "$TICK" | grep -q 'takeModel' || fail "the ellipse does not name the take's model (v113)"
 grep -q 'WaitAlarm.selfTests()' main.swift || fail "the alarm's self test is not run"
 grep -q 'RecordingIndicator.selfTests()' main.swift || fail "the self test of the text under the ellipse is not run"
 P=$(sed -n '/func process(_ taken: URL)/,/^    }/p' main.swift)

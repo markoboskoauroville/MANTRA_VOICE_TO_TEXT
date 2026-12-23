@@ -63,6 +63,7 @@ final class Stripe: NSObject {
     var tick: Timer?
     var sweepTimer: Timer?                     // the Braille spinner while the take is written down and styled
     var spinFrame = 0
+    private(set) var takeModel = ""            // v113: the model the take being written down was sent to
     private var watch: WaitAlarm.Watch?         // v112: the alarm log's eye on the take being written down
     var statusText = ""
     static let braille = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -476,6 +477,7 @@ final class Stripe: NSObject {
         let wav = kept.audio
         let watch = WaitAlarm.Watch(take: kept.id, model: hear.title, audio: WaitAlarm.seconds(wav), since: released)      // v112
         self.watch = watch
+        takeModel = hear.title
         DispatchQueue.global().async {
             let t0 = Date()
             Ring.lastMove = nil
@@ -1333,11 +1335,11 @@ if let i = CommandLine.arguments.firstIndex(of: "--chunk-test"), i + 1 < Command
     exit(Chunker.test(URL(fileURLWithPath: a[i + 1]), engine: HearEngine(id: eng, lang: lang), only: a.contains("--only")))       // --only: the pieces alone, one transcription
 }
 
-// --blob-shot <png> [status text]: v112's ellipse with the waiting text under it, drawn off screen (never on his screen)
+// --blob-shot <png> [status text] [model]: v113's wave, the status above it and the model below, drawn off screen (never on his screen)
 if let i = CommandLine.arguments.firstIndex(of: "--blob-shot"), i + 1 < CommandLine.arguments.count {
     _ = NSApplication.shared
     let text = i + 2 < CommandLine.arguments.count ? CommandLine.arguments[i + 2] : "writing it down…"
-    exit(RecordingIndicator.shot(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), text: text) ? 0 : 1)
+    exit(RecordingIndicator.shot(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), text: text, model: i + 3 < CommandLine.arguments.count ? CommandLine.arguments[i + 3] : "Chirp 3 EN") ? 0 : 1)
 }
 
 // --panel-shot <png> [idle|recording]: v85's quick panel drawn off screen with an example state (never on his screen)

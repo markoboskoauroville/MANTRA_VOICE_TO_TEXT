@@ -1,8 +1,8 @@
-**VS1, v112, 23.12.2026: THE MENU BAR'S TEXT UNDER THE ELLIPSE WHILE HE WAITS, AND AN ALARM LOG.**
-- While a take waits for its text, `RecordingIndicator.mirror` shows the menu bar's own `StatusLine` string (spinner and colour too) in a band under the ellipse, read on every tick; one source: `Stripe.barLine`. The ellipse is 24 pt higher only then; while he dictates or is paused it is as before.
+**VS1, v113, 23.12.2026: THE MENU BAR'S TEXT ABOVE THE WAVE AND THE MODEL BELOW IT WHILE HE WAITS, AND AN ALARM LOG.** (v112 was never built: no Mac runner; v113 carries it.)
+- While a take waits for its text, `RecordingIndicator.mirror` shows the menu bar's own `StatusLine` string (spinner and colour too) in a band above the ellipse, read on every tick; one source: `Stripe.barLine`. Below it stands `Stripe.takeModel`, the model the take was sent to (it stays while the correction runs). The ellipse is 24 pt higher only then; while he dictates or is paused it is as before.
 - `WaitAlarm.swift`: one `Watch` per take, one line at most in ~/Library/Logs/voice-to-text-mantra-alarm.log: time, take id, model, audio seconds, seconds waited, the error or "slow (words .. s, correction .. s)". Limit 10 s from release to text ready (measured on 60 takes, agreed by S). Esc after the limit is written too. No notice, no sound. Path: settings page, Statistics.
 - Not in the alarm: "Transcribe again" on the settings page, and text that landed nowhere (the note, v107).
-- Check: `bash tests/v112_check.sh` (text check, then the released build's --selftest from a temp folder); picture: `<binary> --blob-shot <png> [text]`.
+- Check: `bash tests/v112_check.sh` (text check, then the released build's --selftest from a temp folder); picture: `<binary> --blob-shot <png> [text] [model]`.
 
 **VX1, v111, 23.12.2026: WISPR FLOW IS GONE FROM VOX, CHIRP 3 IS THE MAIN MODEL, HE READS "MODEL".** Everything below about Wispr Flow (v104 to v110, VG2) is history: the code is removed.
 - F1 and F2 are Vox's own hot keys again (`keyPressed`), no key filter. `ModelRoad.swift` keeps only the stop at Chirp's free minutes.

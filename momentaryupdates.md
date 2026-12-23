@@ -541,3 +541,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 ## 23.12.2026 (VS1, v112)
 
 > FOR VOX TO TEXT WHILE WAITING FOR TRANSCRIPTION THE STATUS I CAN SEE ON MENU BAR SHOULD BE ALSO UNDER BLOB WHICH IS NOT SHOWING ANY USEFUL DATA ... WHILE IM DICTATING I CAN SEE THAT SOUND IS GOOD BUT WHILE WAITING FOR TRANSCRIPTION IT SHOWS NOTHING USEFUL. ALSO BUILT IN ALARM WHICH WRITES A LOG IF TRANSCRIPTION IS TAKING TOO LONG OR FAILS SO FOR NEXT BUILD YOU CAN FIX BUG AND IMPROVE APP
+
+> while it is sending text to transcription, I want to see in this waveform also the model it is sending it to. And also the same status which is at the top, like Chirp, noise, style correction, Claude, etc. So copy the status from the menu bar to this wave, at the top, and the model at the bottom, so I can really observe that my transcription will actually come one day.
+
+(16:30, through S; v113)
