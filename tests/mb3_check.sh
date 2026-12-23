@@ -19,6 +19,8 @@ def f(o):
             r=f(v)
             if r is not None: return r
 print(f(json.load(sys.stdin)))' }
+# 23.12.2026, his windows are never moved: a browser or Vox that is already open is his, this test would quit it.
+for a in "$MB" "$VOX"; do [ -z "$(pids "$a")" ] || { echo "STOP: ${a:t} is open and it is his; nothing done"; exit 2; }; done
 restore() {
   [ -d $AWAY ] && mv $AWAY "$MB" && $LSR -f "$MB"
   quit "$MB"; quit "$VOX"; open -g -a "Wispr Flow"
