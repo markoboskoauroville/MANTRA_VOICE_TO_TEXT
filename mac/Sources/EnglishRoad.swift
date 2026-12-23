@@ -148,6 +148,11 @@ enum EnglishKey {
             return .fire
         }
     }
+    /// which of the talk keys this is, and what happens to it
+    static func take(_ all: inout [Held], _ c: Int64, down: Bool, rep: Bool, flags: CGEventFlags) -> (Int, Take) {
+        guard let i = all.firstIndex(where: { $0.code == c }) else { return (-1, .pass) }
+        return (i, all[i].take(c, down: down, rep: rep, flags: flags))
+    }
     /// is another program's key filter ahead of ours? `taps`: owner and tap kind in the order the events meet them
     static func behind(_ taps: [(pid: pid_t, filter: Bool)], me: pid_t, others: Set<pid_t>) -> Bool {
         guard let mine = taps.firstIndex(where: { $0.pid == me && $0.filter }) else { return false }
@@ -155,24 +160,24 @@ enum EnglishKey {
     }
 
     private static let lock = NSLock()
-    private static var held = Held(), action: (() -> Void)?, want: Int64 = -1
+    private static var held: [Held] = [], actions: [() -> Void] = [], want: [Int64] = []      // VG2b: F1 and F2, in one order
     private static let tap = TapGuard("vox talk key", types: [.keyDown, .keyUp], log: { t in DispatchQueue.main.async { appendLog(t) } },
-                                      onGap: { lock.lock(); held.down = false; lock.unlock() }) { type, e in
+                                      onGap: { lock.lock(); for i in held.indices { held[i].down = false }; lock.unlock() }) { type, e in
+        let code = e.getIntegerValueField(.keyboardEventKeycode), rep = e.getIntegerValueField(.keyboardEventAutorepeat) != 0
         lock.lock()
-        let t = held.take(e.getIntegerValueField(.keyboardEventKeycode), down: type == .keyDown,
-                          rep: e.getIntegerValueField(.keyboardEventAutorepeat) != 0, flags: e.flags)
+        let (i, t) = take(&held, code, down: type == .keyDown, rep: rep, flags: e.flags)
         lock.unlock()
-        if t == .fire { DispatchQueue.main.async { action?() } }
+        if t == .fire { DispatchQueue.main.async { if actions.indices.contains(i) { actions[i]() } } }
         return t != .pass
     }
 
-    /// main thread, when the keys are bound: which key, and what it does
-    static func arm(_ code: UInt32, _ fire: @escaping () -> Void) { action = fire; want = Int64(code); settle() }
-    static func disarm() { action = nil; want = -1; settle() }
+    /// main thread, when the keys are bound: which keys, and what each does
+    static func arm(_ keys: [(code: UInt32, fire: () -> Void)]) { actions = keys.map(\.fire); want = keys.map { Int64($0.code) }; settle() }
+    static func disarm() { arm([]) }
     /// on only while Wispr is the English engine; made again when Wispr's filter came in front of it. Main thread.
     static func settle() {
-        let on = action != nil && Wispr.wanted
-        lock.lock(); held.code = on ? want : -1; lock.unlock()
+        let on = !want.isEmpty && Wispr.wanted, codes = on ? want : []
+        lock.lock(); if held.map(\.code) != codes { held = codes.map { Held(code: $0) } }; lock.unlock()
         guard on else { tap.stop(); return }
         if tap.made, tap.running, behindWispr() { appendLog("talk key: Wispr's filter came first, ours made again in front"); tap.stop() }
         if !tap.start() { appendLog("talk key: macOS gave no tap (Accessibility), the hot key alone") }
@@ -207,7 +212,13 @@ enum EnglishKey {
         var o = Held(code: 122)
         let night = o.take(122, down: true, rep: false, flags: [.maskSecondaryFn, .maskCommand, .maskControl, .maskAlternate]), nightUp = o.take(122, down: false, rep: false, flags: [])
         var off = Held()
+        var both = [Held(code: 122), Held(code: 120)]
+        let f1 = take(&both, 122, down: true, rep: false, flags: .maskSecondaryFn), f2 = take(&both, 120, down: true, rep: false, flags: .maskSecondaryFn)
+        let other = take(&both, 99, down: true, rep: false, flags: .maskSecondaryFn)
+        let pair = f1.0 == 0 && f1.1 == .fire && f2.0 == 1 && f2.1 == .fire && other.1 == .pass
         return [
+            ("F1 and F2 are both taken ahead of Wispr, each does its own work, F3 passes", pair),
+            ("F2 during Wispr's take goes on to Vox, F1 only ends it", !Wispr.keyIsSpent(english: false) && Wispr.keyIsSpent(english: true)),
             ("a real F1 (Fn flag) is taken, held down it fires once, its release goes nowhere", real == .fire && again == .swallow && up == .swallow),
             ("the second F1 fires again", second == .fire),
             ("Ctrl+Option+Cmd+F1 and the other keys pass", night == .pass && nightUp == .pass && o.take(120, down: true, rep: false, flags: .maskSecondaryFn) == .pass),
@@ -285,9 +296,13 @@ enum Wispr {
     /// The stop link stays for the cases where only a stop may happen (a late start, a chord Wispr did not take).
     private static func chord() { EnglishKey.send() }
 
+    /// VG2b (Marko, 23.12.2026, chose "F2 starts Croatian"): a key pressed during Wispr's take has ended it; F1 did its work with that,
+    /// F2 goes on to Vox and starts a Croatian take at once. What was said before F2 stays as Wispr types it.
+    static func keyIsSpent(english: Bool) -> Bool { english }
+
     /// true: this press was Wispr's (start or stop); false: Vox handles it as always. `fallback` = Vox records after all.
     static func press(english: Bool, fallback: @escaping () -> Void) -> Bool {
-        if phase != .idle { stop(); return true }                 // any of the two keys ends the take
+        if phase != .idle { stop(); return keyIsSpent(english: english) }      // any of the two keys ends Wispr's take
         guard english, on, url != nil else { return false }
         if app != nil, micOn() { appendLog("wispr: stopped (it was started by its own shortcut)"); chord(); token += 1; late(token); return true }
         let f = facts()

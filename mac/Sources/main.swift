@@ -111,9 +111,10 @@ final class Stripe: NSObject {
         // A press from outside (tests, and any later remote control): the distributed notification
         // com.mantra.voicetotext.press does what the hotkey does; ".escape" what Esc does.
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".press"), object: nil, queue: .main) { [weak self] _ in self?.pressed() }
-        // VG1c test hook: a talk key pressed (object en | hr), past Wispr Flow: the take is Vox's own
+        // VG1c test hook: a talk key pressed (object en | hr), past Wispr Flow: the take is Vox's own.
+        // VG2b: userInfo road = wispr: the way of the real key, Wispr Flow included
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(prefix + ".key"), object: nil, queue: .main) { [weak self] n in
-            if let l = n.object as? String, ["en", "hr"].contains(l) { self?.ownKey(lang: l) }
+            if let l = n.object as? String, ["en", "hr"].contains(l) { n.userInfo?["road"] as? String == "wispr" ? self?.keyPressed(lang: l) : self?.ownKey(lang: l) }
         }
         // v15: a build quits the running copy and opens the new one (MANTRA_MANIFEST swift-apps.md); never while it listens or
         // writes down, so no take is lost
@@ -271,12 +272,14 @@ final class Stripe: NSObject {
         // ends it and the other language's key changes its language (VG1c, ownKey).
         hotkey = HotKey(code: code, id: 1) { [weak self] in self?.keyPressed(lang: "en") }
         if hotkey == nil { say("\(HotKey.chosen) is taken by another app: ⚙ to choose another", Ink.red) }
-        EnglishKey.arm(code) { [weak self] in self?.keyPressed(lang: "en") }       // v106: ahead of Wispr's key filter
+        var filtered: [(code: UInt32, fire: () -> Void)] = [(code, { [weak self] in self?.keyPressed(lang: "en") })]      // v106: ahead of Wispr's key filter
         hotkeyHR = nil
         if HotKey.chosenHR != HotKey.chosen, let c2 = HotKey.keys.first(where: { $0.0 == HotKey.chosenHR })?.1 {
             hotkeyHR = HotKey(code: c2, id: 3) { [weak self] in self?.keyPressed(lang: "hr") }
             if hotkeyHR == nil { appendLog("\(HotKey.chosenHR) (Croatian key) is taken by another app") }
+            filtered.append((c2, { [weak self] in self?.keyPressed(lang: "hr") }))      // VG2b: F2 too, it must arrive while Wispr listens
         }
+        EnglishKey.arm(filtered)
     }
 
     func keyPressed(lang: String) {
