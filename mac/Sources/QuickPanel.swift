@@ -303,9 +303,8 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             if stripe.recorder.recording || stripe.busy { return "not while a dictation is open" }
             if Retake.job != nil { return "wait, a dictation is still being worked on" }
             p.close()
-            if a == "use_other" { return Exclusive.use(value) }
-            let soon: DispatchTime = DispatchTime.now() + .milliseconds(300)
-            DispatchQueue.main.asyncAfter(deadline: soon, execute: { () -> Void in menuBar.quit() })       // v102: the page gets its answer first
+            if a == "use_other" { return Exclusive.use(v) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { menuBar.quit() }       // v102: the page gets its answer first
         default: return "unknown action \(a)"
         }
         return nil
