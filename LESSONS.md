@@ -10,6 +10,9 @@
 - `timeout` is not on this Mac: `gh run watch` alone, in the background. "Not acquired by Runner" = nothing was compiled: `gh run rerun`.
 - `dispatch with keyboard` needs --app, or it refuses.
 
+## v110 (23.12.2026): an install script that ran without a new app
+- `gh run watch` in a chain with `;` hid a failed build ("not acquired by Runner"); my own install script was then called with an empty path, moved the installed v109 away and had nothing to put in. Vox was gone for some minutes; v109 was put back. An install checks the new bundle (it exists, signature, version) BEFORE it quits or moves anything, and puts the old one back when the copy fails.
+
 ## v106 (23.12.2026): a key that gets lost, and a test that typed in the wrong place
 - A hot key that "sometimes" does not come: list the taps (CGGetEventTapList gives owner and order) and record at the head. A key seen there and not by RegisterEventHotKey was taken by a filter in between; take it at the head.
 - Macro Recorder's guard swallows every other program's keys while it stands (its own posts are marked). A program that answers a sent key with keys of its own (Vox -> Wispr, Wispr's paste) needs the lock with `"keys": "pass"`: this also explains VW2's empty TextEdit.

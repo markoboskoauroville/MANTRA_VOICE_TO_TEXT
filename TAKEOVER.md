@@ -1,13 +1,21 @@
-**VG2a, 23.12.2026: ONE ROAD FOR THE LANGUAGE. PUSHED [skip ci], NOT COMPILED, NOT INSTALLED (the one build is VG2 step b, v110).**
+**VG2b, v110, 23.12.2026: F2 DURING WISPR FLOW'S ENGLISH TAKE STARTS A CROATIAN TAKE. BUILT (run 51317134381, second try: no Mac runner), INSTALLED, tested live.** Includes VG2a below.
+- F1 went to Wispr Flow and F2 is pressed: Wispr's take is ended and the same press starts a Vox take in Croatian (`Wispr.keyIsSpent`). The words before F2 stay as Wispr types them. F1 still only ends Wispr's take.
+- F2 is now taken by the filter at the head of the taps like F1 (`EnglishKey.arm` takes a list of keys), because v106 found that the hot key can be lost while Wispr runs. Only while Wispr is the English engine.
+- Test hook `.key` with userInfo road = wispr goes the way of the real key, from `keyPressed` on (not through the key filter).
+- Proven on the installed app: `python3 tests/other_key_live.py <folder> wispr` (Vox's microphone open 0.42 s after F2, Wispr's off after 0.59 s, English then the whole Croatian text in TextEdit); `... mode` under `guard run` (POST /mode in mid take: the whole take heard again in Croatian); --selftest in CI and here; .github/ci/f2_under_wispr.sh; shots/v110_f2_during_wispr_hr.png.
+- S3 measured, nothing changed: a Croatian AssemblyAI take, paused, changed to English: one connection opens at once and was still open after 31 s of pause; after resuming, both sentences were there 1.3 s after the end. Longer pauses not measured.
+- NOT proven: a real F2 press by hand; F2 while Wispr is still starting; F2 when Wispr was started by its own Control+Command (code reading: Vox then starts beside it and Wispr is not ended).
+
+**VG2a, 23.12.2026: ONE ROAD FOR THE LANGUAGE. BUILT AND INSTALLED IN v110 (above).**
 - `HearEngine.setLang` is the only place that stores the language and it calls `Chunker.change` when the language is another one: settings page, old window, panel, door, POST /mode, hooks and keys all change a running take from its first word. `HearEngine.current` can only be read.
 - CHANGED for him: choosing AUTO in mid take also cuts the take again.
 - `Chunker.send` asks for every piece whether the take still has it: after a change (or Esc) the old pieces still waiting are not sent.
-- Check: .github/ci/one_language_road.sh (CI step). NOT proven: the Swift (types, the `--selftest` line "a piece of the old language is not sent any more"), a change from the page in a live take. OPEN (S3): English chosen while paused with AssemblyAI opens a live request that waits through the pause; not measured.
+- Check: .github/ci/one_language_road.sh (CI step). Compiled, self tested and proven live by POST /mode in v110; S3 is measured there.
 
 **VG1c, v109, 23.12.2026: THE OTHER LANGUAGE'S KEY CHANGES THE TAKE. BUILT (run 51311812699), INSTALLED, tested live.** Includes VG1a and VG1b below.
 - While Vox records, the other language's key (F2 in an English take, F1 in a Croatian one) changes the take's language and does not end it; its own key ends it; an AUTO take is ended by any key. The whole take is heard in the new language from its first word.
 - `Chunker.change`: pieces already sent were in the old language, so everything said so far is cut and sent again in pieces of 30 to 50 s (Chirp refuses over 60 s). Those seconds count twice in the free minutes.
-- LIMIT: while Wispr Flow holds the English take, F2 only ends it and no EN word is shown (Vox has no sound of that take). S asks Marko.
+- LIMIT: while Wispr Flow holds the English take no EN word is shown (Vox has no sound of that take). F2 there: v110.
 - In v109 a language changed on the settings page (or panel, door, POST /mode) in mid take does not cut the take again, so the ellipse can say HR while the take is heard as English: corrected by VG2a, comes with v110.
 - Test hook `com.mantra.voicetotext.key` (object en | hr): a talk key, past Wispr.
 - Proven: --selftest in CI and on this Mac; `guard run ... tests/other_key_live.py` on the installed app: a Croatian voice through BlackHole, F1 hook, F2 hook after 7 s (one piece already heard as English), F2 hook ends it, the whole text in TextEdit in Croatian, first sentence too; shots/v109_ellipse_en.png and _hr.png; tests/grammar_style_live.cjs: the four switches on the installed page, each only its own bit, all put back.
