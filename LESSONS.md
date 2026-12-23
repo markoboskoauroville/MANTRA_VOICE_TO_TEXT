@@ -1,5 +1,9 @@
 # Lessons
 
+## v108 (23.12.2026): two tabs made one
+- "First opening" is tested with an empty off-screen browser profile against the running app: nothing of his is cleared and no window opens.
+- When two lists become one, a click can mean only one thing: choosing on the row, the other action on its own button.
+
 ## v107 (23.12.2026): "it did not land" that never happened
 - Before building what comes after a failure, count the failure in the log. "Nowhere" was there 0 times: a fallback (the last box of any app) hid it, so the note would never have been shown.
 - A property named `copy` in an NSObject subclass meets NSObject.copy(); `-parse` does not see it. Name buttons copyButton, closeButton.

@@ -184,3 +184,7 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 - "Transcribe again" = the other language (`Retake.otherLang`) + the engine set for it (`Slot.engine`), read only; an engine picked there is for one run. The old History window writes no setting.
 - F1 English and F2 Croatian (hrvatski) come from `HotKey.hint` / `HotKey.lines`; never write "F1" alone in a text.
 - Live check: `python3 tests/again_live.py /full/noisy.wav 0`. Real keys in the dashboard: click its title bar first (Vox is not made active by System Events), check with `macro where`.
+
+## v108 (23.12.2026): History holds Retranscribe
+- Settings page: History is the first tab (list with Type / Retry, Transcribe again, Old and new); no Retranscribe tab. Rule `firstTab` in index.html.
+- Tests: `node tests/first_tab_test.cjs`; on the running app `node tests/history_live.cjs /full/clip.wav <private folder> groq_v3 108` (off-screen, empty profile).
