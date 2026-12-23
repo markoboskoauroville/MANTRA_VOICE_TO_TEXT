@@ -24,6 +24,18 @@ enum Exclusive {
 
     static func othersState() -> [[String: Any]] { others.map { ["id": $0.id, "name": $0.name, "installed": otherURL($0.bundle) != nil] } }
 
+    /// only one of the three at a time (Marko, 23.12.2026): the program not chosen is closed as well; then Vox goes
+    private static func closeRest(but id: String, then: @escaping () -> Void) {
+        let rest = NSWorkspace.shared.runningApplications.filter { a in
+            others.contains { $0.id != id && (a.bundleIdentifier ?? "") == $0.bundle }
+        }
+        for a in rest { appendLog("exclusive: closing \(a.bundleIdentifier ?? "?") too: one of the three at a time"); a.terminate() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (rest.isEmpty ? 0 : 3)) {
+            for a in rest where !a.isTerminated { a.forceTerminate() }
+            then()
+        }
+    }
+
     /// the other program is started first; Vox quits only when it did start, so he is never left without dictation
     static func use(_ id: String) -> String? {
         guard let o = others.first(where: { $0.id == id }) else { return "no such program" }
@@ -32,7 +44,7 @@ enum Exclusive {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
             DispatchQueue.main.async {
                 if let error { appendLog("exclusive: \(o.name) did not start: \(error.localizedDescription)"); Toast.show("\(o.name) did not start", good: false); return }
-                menuBar.quit()
+                closeRest(but: o.id) { menuBar.quit() }
             }
         }
         return nil
