@@ -207,6 +207,68 @@ final class TextTarget {
         if let b = last, NSRunningApplication(processIdentifier: b.pid) != nil, TextTarget.role(b.element) != "?" { return b }
         return nil
     }
+
+    // MARK: v107, where a TAKE goes. Until v106 a take spoken with no text box under the cursor brought the last box of ANY app to
+    // the front and was pasted there, so it never "landed nowhere". Now only a box he can see in the app he is in; else the note
+    // (LostNote). STYLE and Correct still use resolve().
+    enum Aim: Equatable { case focused, remembered, nowhere }
+    enum Focus: Equatable { case box, other, silent }        // silent: the app in front tells Accessibility nothing
+    static func aim(focus: Focus, ownInFront: Bool, remembered: Bool, sameApp: Bool, seen: Bool) -> Aim {
+        if focus == .box { return .focused }
+        guard remembered else { return .nowhere }
+        if ownInFront { return .remembered }                 // he pressed something in Vox or its settings page: his box waits behind it
+        return sameApp && (seen || focus == .silent) ? .remembered : .nowhere
+    }
+
+    /// is this very box on the screen now, under nothing else (a box of a hidden tab or a covered window is not)
+    static func seen(_ b: Box) -> Bool {
+        guard let f = frame(b.element), f.width > 4, f.height > 4 else { return false }
+        let sys = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(sys, 0.4)
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(sys, Float(f.midX), Float(f.midY), &hit) == .success, let h = hit, let e = editable(h) else { return false }
+        return CFEqual(e, b.element)
+    }
+
+    /// the box a take is written into, nil = nowhere (called off the main thread)
+    func resolveForTyping() -> Box? {
+        let front = NSWorkspace.shared.frontmostApplication
+        let frontPid = front?.processIdentifier ?? 0
+        let ours = frontPid == own || front?.bundleIdentifier == SettingsWeb.browserID
+        let sys = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(sys, 0.5)
+        var focus = Focus.silent, role = "none"
+        var asked = [sys]
+        if frontPid != 0, frontPid != own {
+            TextTarget.wakeAccessibility(frontPid)
+            let ax = AXUIElementCreateApplication(frontPid)
+            AXUIElementSetMessagingTimeout(ax, 0.5)
+            asked.append(ax)
+        }
+        for a in asked {
+            guard let f = TextTarget.element(TextTarget.attr(a, kAXFocusedUIElementAttribute)), TextTarget.pid(f) != own else { continue }
+            if let e = TextTarget.editable(f) { let b = box(e, how: "now"); remember(b); return b }
+            let r = TextTarget.role(f)
+            if r != "?" { focus = .other; role = r }
+        }
+        let b = last.flatMap { NSRunningApplication(processIdentifier: $0.pid) != nil && TextTarget.role($0.element) != "?" ? $0 : nil }
+        let same = b?.pid == frontPid
+        let visible = !ours && same && (b.map { TextTarget.seen($0) } ?? false)
+        let to = TextTarget.aim(focus: focus, ownInFront: ours, remembered: b != nil, sameApp: same, seen: visible)
+        appendLog("typing: no box focused in \(front?.localizedName ?? "?") (focus: \(role)); last box: \(b?.app ?? "none")\(visible ? ", on screen" : "") -> \(to)")
+        return to == .remembered ? b : nil
+    }
+
+    static func aimTests() -> [(String, Bool)] {
+        [("a focused box: written there", aim(focus: .box, ownInFront: false, remembered: false, sameApp: false, seen: false) == .focused),
+         ("the desktop, last box in another app: nowhere", aim(focus: .other, ownInFront: false, remembered: true, sameApp: false, seen: false) == .nowhere),
+         ("an app that tells nothing, last box in another app: nowhere", aim(focus: .silent, ownInFront: false, remembered: true, sameApp: false, seen: false) == .nowhere),
+         ("a page with nothing focused, its box gone: nowhere", aim(focus: .other, ownInFront: false, remembered: true, sameApp: true, seen: false) == .nowhere),
+         ("a page with nothing focused, his box in sight: written there", aim(focus: .other, ownInFront: false, remembered: true, sameApp: true, seen: true) == .remembered),
+         ("Firefox tells nothing, his box in it: written there", aim(focus: .silent, ownInFront: false, remembered: true, sameApp: true, seen: false) == .remembered),
+         ("Vox in front: the box he was in (v28)", aim(focus: .silent, ownInFront: true, remembered: true, sameApp: false, seen: false) == .remembered),
+         ("no box known at all: nowhere", aim(focus: .other, ownInFront: true, remembered: false, sameApp: false, seen: false) == .nowhere)]
+    }
 }
 
 // MARK: writing into a box (off the main thread)
@@ -420,7 +482,8 @@ enum Writer {
             appendLog("typing: \(b.app) \(b.role) took no writing and could not be brought to the front: COPY")
             return .nowhere
         }
-        if !web, value(el) != nil, !changed() {
+        // v107: a terminal shows a long paste as a placeholder or scrolls it away: not seeing it there proves nothing
+        if !web, !isTerminal(el), value(el) != nil, !changed() {
             appendLog("typing: pasted into \(b.app) \(b.role) but the box did not change: COPY"); return .nowhere
         }
         if !web { collapse(el); note("paste") }

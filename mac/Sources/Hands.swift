@@ -233,8 +233,8 @@ enum Typer {
         inserting += 1
         let done: (Landing) -> Void = { l in inserting -= 1; whenDone(l) }
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let b = TextTarget.shared.resolve() else {
-                appendLog("typing: no text box (none focused, none clicked yet): COPY")
+            guard let b = TextTarget.shared.resolveForTyping() else {
+                appendLog("typing: nowhere: the note")
                 DispatchQueue.main.async { done(.nowhere) }
                 return
             }

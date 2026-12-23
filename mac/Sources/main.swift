@@ -601,6 +601,14 @@ final class Stripe: NSObject {
     func notLanded(_ text: String) {
         say(text + " · click: COPY IT", Ink.amber)
         unlanded = true
+        // v107: the whole text in a small note on the screen he works on, with Copy; it never takes his keyboard
+        let at = FocusScreen.resolve()
+        LostNote.shared.show(lastText, in: at.screen.visibleFrame) { [weak self] in
+            self?.unlanded = false
+            self?.say("copied: ⌘V where you want it", Ink.green)
+            self?.settleIdle()
+        }
+        appendLog("note: shown on screen \(at.index) (\(at.rule)), \(lastText.count) characters, frame \(NSStringFromRect(LostNote.shared.frame))")
     }
 
     // STYLE (v15): his prompt (the correction's rules and his additions) rewrites text in place. v100: its button went
@@ -764,6 +772,7 @@ final class Stripe: NSObject {
     @objc func copyLast() {
         toClipboard(lastText)
         unlanded = false
+        LostNote.shared.dismiss()
         say("copied: ⌘V where you want it", Ink.green)
         settleIdle()
     }
@@ -1080,6 +1089,8 @@ if CommandLine.arguments.contains("--selftest") {
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in ChirpAccounts.selfTests() { t("chirp account: " + name, ok) }       // v104
     for (name, ok) in EnglishRoad.selfTests() { t("english road: " + name, ok) }       // v104
+    for (name, ok) in LostNote.selfTests() { t("note: " + name, ok) }       // v107
+    for (name, ok) in TextTarget.aimTests() { t("where a take goes: " + name, ok) }       // v107
     for (name, ok) in EnglishKey.selfTests() { t("english key: " + name, ok) }       // v106
     for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
