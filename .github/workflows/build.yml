@@ -40,6 +40,8 @@ jobs:
         run: bash .github/ci/one_language_road.sh
       - name: The menu bar text under the ellipse, the alarm log (v112)
         run: bash .github/ci/wait_alarm.sh
+      - name: The microphone starts beside the main thread (v119)
+        run: bash .github/ci/mic_start.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish

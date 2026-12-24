@@ -383,3 +383,8 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 
 - 23.12.2026, silent dictation test: a loopback set as the Mac default input is ignored on purpose (InputDevice.current), so set `defaults write com.mantra.voicetotext inputDevice BlackHole2ch_UID` and delete it after. Feed it with `say -a <numeric id>` (ids: `say -a "?"`); `say -a "BlackHole 2ch"` crashes. Sounds are already off (chimesOn 0).
 - 23.12.2026, v109: /api/listening answers 503 for up to 2 s while the microphone opens (the main thread is busy): a live test asks again, it is not a failure.
+
+## v119 (24.12.2026): the freeze
+- startRunning, and any CoreAudio start, may never return: not on the main thread, not on a queue the main thread waits for with `sync`.
+- A closure name in a `sample` may be a merged symbol (here `OutputDevice.watch`): read the frame under it before believing who called.
+- `log show` with subsystem com.apple.cameracapture gives every startRunning and its answer with milliseconds, for days back.

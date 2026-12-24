@@ -32,7 +32,7 @@ enum CaptureStart {
                 late()
             }
         }
-        _ = queue; start()          // RED: as in v118, the caller waits
+        queue.async(execute: start)
         DispatchQueue.main.asyncAfter(deadline: .now() + limit) {
             guard race.first() else { return }
             appendLog(String(format: "microphone: startRunning did not answer in %.1f s on %@: given up", limit, name))
