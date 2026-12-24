@@ -72,14 +72,39 @@ enum Fallback {
     /// blocks until a model answered, every one failed, or it was stopped; `once` runs off this thread
     static func run(_ ids: [String], limit: (String) -> Double, stop: Stop?, said: (String) -> Void,
                     once: @escaping (String) -> Result<String, EngineError>) -> (id: String, result: Result<String, EngineError>) {
-        var tries = 0                                  // RED: the loop of v14, the same model again and again
-        while true {
-            tries += 1
-            let r = once(ids[0])
-            if case .success = r { return (ids[0], r) }
-            if tries >= 3 { return (ids[0], r) }
-            Thread.sleep(forTimeInterval: 1)
+        let a = Answers()
+        func name(_ id: String) -> String { Catalog.byId(id)?.short ?? id }
+        defer { stop?.trying = false }
+        for (n, id) in ids.enumerated() {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let t0 = Date()
+                var r = once(id)
+                if n == 0, case .failure(let e) = r, Chain.isNetwork(e.message), Date().timeIntervalSince(t0) < 1, stop?.pulled != true {
+                    Thread.sleep(forTimeInterval: 0.3)
+                    r = once(id)
+                }
+                a.c.lock(); a.got.append((id, r)); a.c.broadcast(); a.c.unlock()
+            }
+            let until = Date().addingTimeInterval(limit(id)), last = n == ids.count - 1
+            var why = "no answer"
+            a.c.lock()
+            while true {
+                if stop?.pulled == true { a.c.unlock(); return (id, .failure(EngineError("stopped"))) }
+                if let g = a.got.first(where: { if case .success = $0.r { return true }; return false }) { a.c.unlock(); return (g.id, g.r) }
+                if let f = a.got.first(where: { $0.id == id }), case .failure(let e) = f.r {
+                    why = Chain.isNetwork(e.message) ? "no connection" : "refused"
+                    if !last || a.got.count == ids.count { break }
+                }
+                if Date() >= until { break }
+                a.c.wait(until: min(until, Date().addingTimeInterval(0.1)))          // Stop is looked at ten times a second
+            }
+            a.c.unlock()
+            if !last {
+                stop?.trying = true
+                said("\(name(id)) \(why), now \(name(ids[n + 1]))")
+            }
         }
+        return (ids.last ?? "", .failure(EngineError("\(none) (\(ids.map(name).joined(separator: ", "))): the recording is in History")))
     }
 
     // MARK: --selftest
