@@ -65,6 +65,8 @@ final class Stripe: NSObject {
     var spinFrame = 0
     private(set) var takeModel = ""            // v113: the model the take being written down was sent to
     private var watch: WaitAlarm.Watch?         // v112: the alarm log's eye on the take being written down
+    private var stop: Fallback.Stop?            // v120: ends the wait for a model at once
+    private var busySince = Date()
     var statusText = ""
     static let braille = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
     var lastText = ""
@@ -303,7 +305,10 @@ final class Stripe: NSObject {
     }
 
     func pressed() {
-        if busy { return }
+        if busy {      // v120 (Marko: "it stop responding and i can not restart it"): the talk key stops a take that is stuck
+            if stop?.trying == true || Date().timeIntervalSince(busySince) > 10 { stopAll("talk key") }
+            return
+        }
         unlanded = false
         recorder.recording ? finish() : listen()
     }
@@ -417,12 +422,33 @@ final class Stripe: NSObject {
     func cancelProcessing() {
         guard busy else { return }
         cancelled = true
+        stop?.pull()                                       // v120
         watch?.cancel()                                    // v112
         escape = nil
         busy = false
         sending(false)
         Chime.play(start: false)
         say("cancelled", Ink.dim)
+    }
+
+    /// v120 (Marko, 24.12.2026: "I am missing X in my block in the right corner. So when everything is stuck, I can just press it and
+    /// stop it"): whatever the block shows ends now, the recording stays in History
+    func stopAll(_ how: String) {
+        appendLog("stop: \(how), \(recorder.recording ? "recording" : busy ? "writing it down" : "nothing running")")
+        noticeUntil = nil
+        if recorder.recording {
+            let secs = recorder.elapsed, hear = HearEngine.current
+            endListening()
+            Chunker.shared.discard()
+            recorder.stop { wav in
+                guard let wav, secs >= 0.7 else { return }
+                let e = History.add(wav: wav, Version(at: Date(), hear: hear.title, style: "stopped, not written down", lang: hear.lang, heard: "", text: ""))
+                History.mark(e.id, landed: "stopped")
+            }
+            Chime.play(start: false)
+        } else if busy { cancelProcessing() } else { return }
+        say("stopped, the recording is in History", Ink.dim)
+        settleIdle()
     }
 
     func cancel() {
@@ -476,8 +502,10 @@ final class Stripe: NSObject {
 
     // A take, from the microphone or (the artificial test, --take <file>) from a recording: written down, styled, typed.
     func process(_ taken: URL) {
-        busy = true
+        busy = true; busySince = Date()
         cancelled = false
+        let stop = Fallback.Stop()
+        self.stop = stop
         take += 1
         let mine = take
         sending(true)
@@ -507,11 +535,11 @@ final class Stripe: NSObject {
             ChatName.last = chat
             Learner.settle()
             // v86: cut at pauses: the pieces already written down while he talked, joined in order; a failed piece = the old way
-            let pieces = Chunker.shared.collect()
+            let pieces = Chunker.shared.collect(stop: stop)
             Chain.onStatus = { s in DispatchQueue.main.async { guard mine == self.take, !self.cancelled else { return }; self.say(s, Ink.amber) } }   // (the pieces' queue cleared it)
             let said: Hear.Heard
             if let p = pieces, let t = p.text { said = Hear.Heard(result: .success(t), lang: p.lang, used: p.used, route: (p.route ?? "") + (p.chunks > 1 ? " · \(p.chunks) pieces" : "")) }
-            else { said = Hear.run(hear, wav: wav) }
+            else { said = Hear.run(hear, wav: wav, live: true, stop: stop) }
             let raw = said.result
             let partial = pieces?.partial ?? ""
             let heard = byVoice ? raw.map(VoiceWords.strip) : raw
@@ -1139,6 +1167,7 @@ if CommandLine.arguments.contains("--selftest") {
     for (name, ok) in SettingsFind.selfTests() { t("settings search: " + name, ok) }       // v91
     let keyLines = HotKey.lines(en: "F5", hr: "F6")        // v93: both keys, from the settings
     t("keys: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") })
+    for (name, ok) in Fallback.selfTests() { t("fallback: " + name, ok) }       // v120
     for (name, ok) in CaptureStart.selfTests() { t("microphone: " + name, ok) }       // v119
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in ChirpAccounts.selfTests() { t("chirp account: " + name, ok) }       // v104

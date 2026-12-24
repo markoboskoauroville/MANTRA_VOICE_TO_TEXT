@@ -100,7 +100,7 @@ enum SettingsPage {
         })]
 
     static let keys = switches.keys.sorted() + ["language", "engine_en", "engine_hr", "engine_auto", "text_en", "text_hr", "text_auto",
-        "model_en", "model_hr", "model_auto", "style_button", "cut_seconds", "chirp_region", "chirp_account", "names", "additions", "key_en", "key_hr",
+        "model_en", "model_hr", "model_auto", "style_button", "cut_seconds", "chirp_region", "chirp_account", "fallback_1", "fallback_2", "fallback_3", "names", "additions", "key_en", "key_hr",
         "suggest_model", "mic", "speaker", "start_volume", "stop_volume"]
 
     /// nil = done; otherwise why not. On the main thread.
@@ -137,6 +137,9 @@ enum SettingsPage {
             case "chirp_account":
                 guard let p = text(v), ChirpAccounts.allowed.contains(p), ChirpAccounts.found()[p] != nil else { return "that account is kept out, or its file is missing" }
                 ChirpAccounts.picked = p
+            case "fallback_1", "fallback_2", "fallback_3":
+                guard let id = text(v), Fallback.standard.contains(id), let n = Int(key.suffix(1)) else { return "no such model" }
+                Fallback.order = Fallback.putting(id, at: n - 1, in: Fallback.order)
             case "chirp_region":
                 guard let r = text(v), Chirp.regions.contains(where: { $0.0 == r }) else { return "the region is eu or us" }
                 Chirp.region = r
@@ -195,6 +198,11 @@ enum SettingsPage {
         o["style_button"] = StyleButtonEngine.choices.map { option($0.rawValue, $0.menuTitle) }
         s["cut_seconds"] = Chunker.pauseSeconds
         s["chirp_region"] = Chirp.region
+        let back = Fallback.order
+        for n in 1...Fallback.places {
+            s["fallback_\(n)"] = back[n - 1]
+            o["fallback_\(n)"] = back.compactMap(Catalog.byId).map { option($0.id, $0.short, Catalog.available($0)) }
+        }
         s["chirp_account"] = ChirpAccounts.picked; o["chirp_account"] = ChirpAccounts.options()
         s["names"] = Prefs.names; s["additions"] = Prefs.extra
         s["key_en"] = HotKey.chosen; s["key_hr"] = HotKey.chosenHR

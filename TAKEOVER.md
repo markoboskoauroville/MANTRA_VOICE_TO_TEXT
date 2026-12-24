@@ -1,5 +1,12 @@
 **Before a build:** run `python3 ~/Developer/DICTATION_FEATURES/tools/features_check.py vox` and build its MISSING rows; a new feature is written into `~/Developer/DICTATION_FEATURES/FEATURES.md` first, then built in both languages (Swift and Kotlin).
 
+**v120, 24.12.2026: ANOTHER PROVIDER WHEN THE MODEL DOES NOT ANSWER, AND AN X ON THE BLOCK.** (Replaces v14's "same model, 10 times" for live dictation.)
+- What happened at 17:30: 12 of 13 pieces were written in about 1 s each, piece 3 came back empty, so the whole take (47 s) was sent to Chirp again and timed out every 34 s, six times in the log, until he restarted. Not a refused key: the same key answered before and after. Why Google stood still on that request is not known.
+- `Fallback.swift`: the model picked gets 4 s + 0.15 s per second of speech (one quick second try when it fails at once), then one free model of each other provider, three at most, then this Mac's Whisper (:8837). A late answer of the first still counts. Each is asked once, then "no model answered"; the recording is in History. A model of this Mac that he picked never sends audio out.
+- The order: settings page, Models, Fallback 1 to 3 (`fallbackOrder`). Retranscribe and the file job keep the old retry (`Chain.maxTries`).
+- He could not stop it: the block let every click through, and the talk key did nothing while a take was written down; only Esc worked, and nothing said so. Now the X (`CloseView`, a window of its own) is there while the block is; it stops at once and the recording stays in History (`Stripe.stopAll`). The talk key does the same once a fallback runs or after 10 s.
+- Test: --selftest "fallback: ...", `.github/ci/fallback.sh`; live: `defaults write com.mantra.voicetotext testDeadEngine google_chirp` (or `all`; must be deleted after).
+
 **VF1, v119, 24.12.2026: A MICROPHONE THAT DOES NOT START NO LONGER FREEZES THE APP.** At 12:17 `startRunning` did not come back for ten minutes on the main thread.
 - `CaptureStart.swift`: every start runs on a queue of its own; no answer in 3.0 s (142 healthy starts: median 0.066 s, slowest 0.208 s) = given up: speakers back, the ellipse says "the microphone did not start: press the key again" for 5 s, the key works. A late answer is closed. Log lines `microphone: startRunning ...` before and after.
 - `Recorder.start` and the restart of v116 answer later, in a closure; a take ended during a restart ends when the new recording runs (`restarting`).

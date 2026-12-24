@@ -258,7 +258,7 @@ final class Chunker {
         guard Chunker.write(part, rate: rate, to: url) else { setResult(url, nil, "not written to disk", 0); return }
         Chain.onStatus = nil                     // no status of an earlier take on the pill while he talks
         let t0 = Date()
-        let said = Hear.run(engine, wav: url, piece: true), r = said.result
+        let said = Hear.run(engine, wav: url, piece: true, live: true), r = said.result
         let took = Date().timeIntervalSince(t0)
         switch r {
         case .success(let t): setResult(url, t, nil, took, said); try? t.write(to: url.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)
@@ -294,15 +294,17 @@ final class Chunker {
 
     /// nil: the take had no cut (or chunking is off): the old way. Otherwise the last piece is written down, all are waited
     /// for (a failed one is tried once more), and the texts are joined in order; `text` nil = a piece failed (use the whole file)
-    func collect() -> Outcome? {
+    func collect(stop: Fallback.Stop? = nil) -> Outcome? {
         close()
         lock.lock(); let d0 = dir, h0 = hear, none = pieces.isEmpty, group = running; lock.unlock()
         guard !none, let d = d0, let h = h0 else { return nil }
-        group.wait()                                                 // every piece
-        lock.lock(); var list = pieces; pieces = []; dir = nil; lock.unlock()      // taken once: never the text of the next take
-        for i in list.indices where list[i].text == nil && FileManager.default.fileExists(atPath: list[i].file.path) {
+        while group.wait(timeout: .now() + 0.1) == .timedOut { if stop?.pulled == true { break } }      // every piece (v120: or Stop)
+        lock.lock()
+        guard dir == d0 else { lock.unlock(); return nil }           // v120: stopped, and the next take has begun
+        var list = pieces; pieces = []; dir = nil; lock.unlock()      // taken once: never the text of the next take
+        for i in list.indices where list[i].text == nil && stop?.pulled != true && list[i].error?.hasPrefix(Fallback.none) != true && FileManager.default.fileExists(atPath: list[i].file.path) {
             appendLog("chunks: \(list[i].index) once more (\(list[i].error ?? "?"))")
-            let said = Hear.run(h, wav: list[i].file, piece: true)
+            let said = Hear.run(h, wav: list[i].file, piece: true, live: true, stop: stop)
             if case .success(let t) = said.result {
                 note(said); list[i].text = t; list[i].error = nil }
         }

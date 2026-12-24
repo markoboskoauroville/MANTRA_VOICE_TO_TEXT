@@ -25,6 +25,7 @@ final class RecordingIndicator {
     private var view: BarsView?
     private var note: NoteView?             // v112: the menu bar's line, above the wave
     private var modelNote: NoteView?        // v113: the take's model, below it
+    private var closer: NSPanel?            // v120: the X at the upper right, a window of its own: the block itself lets clicks through
     private var noteLogged = ""
     private var timer: Timer?
     private var shown = false
@@ -146,11 +147,24 @@ final class RecordingIndicator {
             panel = p; view = v; note = above; modelNote = below
             mirror(stripe.flatMap { !$0.recorder.recording && $0.busy ? $0.statusLine : nil }, model: stripe?.takeModel ?? "")
         }
+        if closer == nil {
+            let c = NSPanel(contentRect: NSRect(x: 0, y: 0, width: CloseView.S, height: CloseView.S), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            c.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 3)
+            c.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            c.backgroundColor = .clear; c.isOpaque = false; c.hasShadow = false
+            c.ignoresMouseEvents = false; c.hidesOnDeactivate = false
+            c.contentView = CloseView { [weak self] in
+                self?.stripe?.stopAll("X of the block")
+                self?.endTest()
+            }
+            closer = c
+        }
         let r = place(sc)
         view?.reset()
         RecordingIndicator.live = true
         panel?.alphaValue = 1
         panel?.orderFrontRegardless()
+        closer?.orderFrontRegardless()
         shown = true
         appendLog("indicator: shown (\(why)) on screen \(idx) by rule \(rule), frame \(NSStringFromRect(r))")
     }
@@ -187,6 +201,7 @@ final class RecordingIndicator {
         let vf = sc.visibleFrame, s = RecordingIndicator.size(note, modelNote, within: vf.width)
         let r = NSRect(x: (vf.midX - s.width / 2).rounded(), y: bottom ?? vf.minY + BlobPlace.raised, width: s.width, height: s.height)
         panel?.setFrame(r, display: false)
+        closer?.setFrame(CloseView.frame(block: r, visible: vf), display: false)
         RecordingIndicator.arrange(s, view, note, modelNote)
         return r
     }
@@ -217,7 +232,13 @@ final class RecordingIndicator {
             return n.text == bar.stringValue && n.text.hasSuffix(w) && m.text == "Chirp 3 EN" && s.width >= n.textWidth + 24 && s.height == H + 2 * (NoteView.H + 4)
         }
         _ = n.show("", nil); _ = m.show("", nil)
-        return [("around the wave: the menu bar's text above and the model below, in each waiting state", same),
+        // v120: the X
+        var pressed = 0
+        let x = CloseView { pressed += 1 }, block = NSRect(x: 100, y: 100, width: W, height: H), at = CloseView.frame(block: block, visible: NSRect(x: 0, y: 0, width: 1500, height: 900))
+        if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { x.mouseDown(with: e) }
+        return [("the X: upper right corner of the block, the first click stops", pressed == 1 && x.acceptsFirstMouse(for: nil) && at.midX > block.maxX - 12 && at.midY > block.midY && at.intersects(block)),
+                ("the X stays on the screen", CloseView.frame(block: NSRect(x: 0, y: 870, width: 1500, height: H), visible: NSRect(x: 0, y: 0, width: 1500, height: 900)).maxX <= 1500),
+                ("around the wave: the menu bar's text above and the model below, in each waiting state", same),
                 ("around the wave: nothing while he dictates, the size as before", n.text.isEmpty && m.text.isEmpty && size(n, m, within: 1512) == NSSize(width: W, height: H))]
     }
 
@@ -244,7 +265,7 @@ final class RecordingIndicator {
     private func hide() {
         shown = false; hiddenAt = Date()
         RecordingIndicator.live = false
-        panel?.orderOut(nil)
+        panel?.orderOut(nil); closer?.orderOut(nil)
         appendLog("indicator: hidden")
     }
 
@@ -277,6 +298,33 @@ final class RecordingIndicator {
     private func endTest() {
         if let s = testSession { testQueue.async { s.stopRunning() } }
         testSession = nil; testBands = nil; testUntil = nil; testScreen = nil; testState = "recording"
+    }
+}
+
+/// v120: the X of the block. It takes the first click and never the keyboard.
+final class CloseView: NSView {
+    static let S: CGFloat = 22
+    private let press: () -> Void
+    init(_ press: @escaping () -> Void) {
+        self.press = press
+        super.init(frame: NSRect(x: 0, y: 0, width: CloseView.S, height: CloseView.S))
+        setAccessibilityElement(true); setAccessibilityRole(.button); setAccessibilityLabel("Stop")
+    }
+    required init?(coder: NSCoder) { nil }
+    static func frame(block r: NSRect, visible v: NSRect) -> NSRect {
+        NSRect(x: min(r.maxX - 10, v.maxX - S), y: min(r.maxY - 12, v.maxY - S), width: S, height: S)
+    }
+    override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+    override func mouseDown(with e: NSEvent) { press() }
+    override func accessibilityPerformPress() -> Bool { press(); return true }
+    override func draw(_ d: NSRect) {
+        let c = bounds.insetBy(dx: 1, dy: 1), a = bounds.insetBy(dx: 7.5, dy: 7.5), x = NSBezierPath()
+        NSColor(calibratedWhite: 0.2, alpha: 1).setFill(); NSBezierPath(ovalIn: c).fill()
+        NSColor(white: 1, alpha: 0.35).setStroke(); NSBezierPath(ovalIn: c).stroke()
+        x.move(to: NSPoint(x: a.minX, y: a.minY)); x.line(to: NSPoint(x: a.maxX, y: a.maxY))
+        x.move(to: NSPoint(x: a.minX, y: a.maxY)); x.line(to: NSPoint(x: a.maxX, y: a.minY))
+        x.lineWidth = 2; x.lineCapStyle = .round
+        NSColor.white.setStroke(); x.stroke()
     }
 }
 

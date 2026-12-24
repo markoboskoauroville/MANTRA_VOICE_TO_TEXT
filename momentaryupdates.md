@@ -553,3 +553,11 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 ## 24.12.2026, 11:20 (queue VB1, through S; v117)
 
 > The blob is now fixed, before it was disappearing from the full screen view. But now you can see how it covers actual prompt. So position should be a bit up above the prompt. And fix that part, please.
+
+## 24.12.2026, 17:50 to 18:10 (queue vtf-voice-to-text, through S2; v120)
+
+> make different fallback if api not responding fall back to different api key from another api provider instead of being in the loops forever
+
+> also one in the loop it stop responding and i can not restart it like right now it is on screen and im helpless
+
+> For Vox to Txt I am missing X in my block in the right corner. So when everything is stuck, I can just press it and stop it.

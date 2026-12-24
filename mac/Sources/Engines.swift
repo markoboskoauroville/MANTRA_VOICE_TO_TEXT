@@ -8,7 +8,7 @@
 // does each is a choice on the stripe, remembered.
 import Foundation
 
-let appVersion = 119
+let appVersion = 120
 let VERSION = appVersion              // the Updater kit reads these two
 let APP_NAME = "Vox to Txt (Mantra)"
 
@@ -332,7 +332,10 @@ enum Hear {
         var route: String? { get { locked { _route } } set { locked { _route = newValue } } }
         /// a piece of a take: its time is not the time he waits, so it stays out of the statistics
         let piece: Bool
-        init(piece: Bool = false) { self.piece = piece }
+        /// v120: live dictation: another provider when the model does not answer; `stop` ends the wait
+        let live: Bool
+        let stop: Fallback.Stop?
+        init(piece: Bool = false, live: Bool = false, stop: Fallback.Stop? = nil) { self.piece = piece; self.live = live; self.stop = stop }
     }
     struct Heard {
         let result: Result<String, EngineError>
@@ -343,9 +346,9 @@ enum Hear {
     static func invented(_ t: String) -> Bool { inventions.contains(t.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)) }
 
     /// `through`: the engine's walk (the self test puts its own in)
-    static func run(_ engine: HearEngine, wav: URL, piece: Bool = false,
+    static func run(_ engine: HearEngine, wav: URL, piece: Bool = false, live: Bool = false, stop: Fallback.Stop? = nil,
                     through: (HearEngine, URL, Note) -> Result<String, EngineError> = { Chain.run($0, source: $1, note: $2) }) -> Heard {
-        let n = Note(piece: piece)
+        let n = Note(piece: piece, live: live, stop: stop)
         var r = through(engine, wav, n)
         if case .success(let t) = r {
             if engine.lang == "auto", n.lang == nil, t.range(of: "[čćšžđČĆŠŽĐ]", options: .regularExpression) != nil { n.lang = "hr" }

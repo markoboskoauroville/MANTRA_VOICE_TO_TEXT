@@ -16,6 +16,7 @@ enum Chain {
         let id = ModelRoad.engine(h.id, lang: h.lang, seconds: seconds)
         if id != h.id { appendLog("engine \(h.id): its free minutes are used up, \(id) writes this one") }
         guard let spec = Catalog.byId(id) else { return .failure(EngineError("unknown model \(h.id)")) }
+        if note.live { return live(id, h, source: source, wav: wav, seconds: seconds, note: note) }      // v120
         var tries = 0
         let runStart = Date()
         var test = UserDefaults.standard.integer(forKey: "testNetFail")     // test mode: the first N attempts fail as if offline
@@ -44,6 +45,33 @@ enum Chain {
         }
     }
 
+    /// v120: live dictation: the model picked, then the next provider (Fallback). Each attempt has a note of its own: a late one must not write into the winner's.
+    private static func live(_ id: String, _ h: HearEngine, source: URL, wav: Data, seconds: Double, note: Hear.Note) -> Result<String, EngineError> {
+        let ids = Fallback.walk(id, order: Fallback.order) { Catalog.available($0) && Quota.canAfford($0, seconds: seconds) }
+        let t0 = Date(), lock = NSLock()
+        var notes: [String: Hear.Note] = [:], moved: String?
+        let o = Fallback.run(ids, limit: { Fallback.limit($0, seconds) }, stop: note.stop, said: { s in
+            appendLog("fallback: \(s) (\(String(format: "%.1f", Date().timeIntervalSince(t0))) s, \(String(format: "%.0f", seconds)) s of speech)")
+            moved = s; onStatus?(s)
+        }) { id in
+            guard let spec = Catalog.byId(id) else { return .failure(EngineError("unknown model \(id)")) }
+            let own = Hear.Note(piece: note.piece), t = Date()
+            let r = once(spec, source: source, wav: wav, lang: h.lang, seconds: seconds, note: own)
+            lock.lock(); notes[id] = own; lock.unlock()
+            if case .failure(let e) = r { appendLog(String(format: "engine %@ failed after %.1f s: %@", id, Date().timeIntervalSince(t), e.message)) }
+            return r
+        }
+        guard case .success(let said) = o.result, let spec = Catalog.byId(o.id) else { return o.result }
+        if spec.id != "google_chirp" || Frankfurt.runsThere(spec.id) && Frankfurt.on { Quota.add(spec, seconds: seconds) }
+        if !note.piece { Stats.afterTake(spec.id, h.lang, text: said, secs: Date().timeIntervalSince(t0)) }
+        lock.lock(); let won = notes[o.id]; lock.unlock()
+        note.lang = won?.lang; note.route = won?.route
+        note.used = spec.short + " " + h.lang.uppercased()
+        if let moved { Ring.lastMove = moved }
+        appendLog(String(format: "engine %@ (%@) %.1f s", spec.id, h.lang, Date().timeIntervalSince(t0)))
+        return o.result
+    }
+
     static let maxTries = 10
     static var onStatus: ((String) -> Void)?
     static func isNetwork(_ m: String) -> Bool {
@@ -52,6 +80,10 @@ enum Chain {
     }
 
     static func once(_ s: EngineSpec, source: URL, wav: Data, lang: String, seconds: Double, note: Hear.Note) -> Result<String, EngineError> {
+        // v120 test: `defaults write com.mantra.voicetotext testDeadEngine google_chirp` (or all): that model stands at an address that never answers
+        if let dead = UserDefaults.standard.string(forKey: "testDeadEngine"), dead == s.id || dead == "all" {
+            return .failure(EngineError("\(s.short): " + (call(Adapters.request("https://10.255.255.1/", method: "GET"), timeout: 30).error ?? "no answer") + " no connection (test)"))
+        }
         // v20: a cloud engine goes through Frankfurt first (the relay does its keys and retries); direct only when the relay does not answer
         // v81: Frankfurt or direct, whichever was faster lately, the other as the hedge when the first is late (Routes)
         if Frankfurt.runsThere(s.id) { return Routes.run(s, source: source, wav: wav, lang: lang, seconds: seconds, note: note) }

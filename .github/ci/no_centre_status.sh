@@ -21,7 +21,7 @@ grep -q 'vf.minY + 14' RecordingIndicator.swift || { echo "FAIL: the indicator i
 # v85 (20.12.2026): QuickPanel = the panel under the menu-bar item (his click opens it) + one offscreen window 20000 pt away for its picture.
 # v107 (23.12.2026): LostNote = the note Marko ordered ("like a post-it, on the screen ... It comes to my nose if it's not written anywhere"):
 # only for a text that landed nowhere, with Copy; no status is ever shown in it.
-ALLOWED="DictionaryWindow.swift=1 LostNote.swift=1 QuickPanel.swift=2 RecordingIndicator.swift=1 Settings.swift=1 SettingsPage.swift=1 Toast.swift=1"
+ALLOWED="DictionaryWindow.swift=1 LostNote.swift=1 QuickPanel.swift=2 RecordingIndicator.swift=2 Settings.swift=1 SettingsPage.swift=1 Toast.swift=1"
 for f in *.swift; do
   n=$(grep -cE '\b(NSWindow|NSPanel|NSWindow)\(|class [A-Za-z_]+ *: *(NSWindow|NSPanel|NSWindow)\b' "$f")
   [ "$n" = 0 ] && continue
