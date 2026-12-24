@@ -3,7 +3,7 @@
 - `NumberSpaces.swift`, called in `Adapters.chirp`: the words are always Chirp's plain answer. Digits side by side AND a pause (0.2 s or more) beside a short burst = Chirp is asked once more (custom prompt + word times), and that answer only says at which digit a pause lies. It can put in a space, never change a word or a digit. Log line `numbers: ...`.
 - Not done, on purpose: the prompt on every request (on a quiet piece it invented "1 2 3 ... 20"); word times on every request (a false last number now and then).
 - Cost: a second request for such pieces only, about 1 to 2 s when it is the last piece.
-- Only Chirp 3. Test: MANTRA_VOICE_TO_TEXT_PRIVATE tools/vt1/numbers.py run (red on v113: 7 of 14 clips).
+- Only Chirp 3. Test: MANTRA_VOICE_TO_TEXT_PRIVATE tools/vt1/number_pauses.py run (red on v113: 7 of 14 clips).
 
 **VS1, v113, 23.12.2026: THE MENU BAR'S TEXT ABOVE THE WAVE AND THE MODEL BELOW IT WHILE HE WAITS, AND AN ALARM LOG.** BUILT (run 51369185096, fourth try: no Mac runner before), released Latest, self tested from a temp folder; NOT INSTALLED yet. (v112 was never built; v113 carries it.) NOT proven: a real take on it, the dark oval behind the wave in the new panel (the off-screen picture does not draw it).
 - While a take waits for its text, `RecordingIndicator.mirror` shows the menu bar's own `StatusLine` string (spinner and colour too) in a band above the ellipse, read on every tick; one source: `Stripe.barLine`. Below it stands `Stripe.takeModel`, the model the take was sent to (it stays while the correction runs). The ellipse is 24 pt higher only then; while he dictates or is paused it is as before.
