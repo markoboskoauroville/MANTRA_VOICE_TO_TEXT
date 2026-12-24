@@ -327,12 +327,13 @@ final class Stripe: NSObject {
                         self.goPending = false
                         guard self.recorder.start() else { Duck.up(force: true); self.say("the microphone did not start", Ink.red); return }
                         appendLog("seq: mic open")
-                        self.recorder.lost = { [weak self] why in              // v116: never gone without a word
+                        self.recorder.lost = { [weak self] why, secs, file in              // v116: never gone without a word
                             guard let self else { return }
                             self.endListening()
-                            Chunker.shared.discard()
-                            self.say("the microphone stopped: press the key again", Ink.red)
-                            WaitAlarm.write(WaitAlarm.line(at: Date(), take: "-", model: HearEngine.current.title, audio: 0, waited: 0, what: "the recording ended by itself: " + why))
+                            // v118: what he said until then is written down as if he had pressed the key (24.12.2026: 8.7 minutes were lost when the sound device changed)
+                            if let file, secs >= 0.7, self.loudest >= -40 { self.releasedAt = Date(); self.process(file) }
+                            else { Chunker.shared.discard(); self.say("the microphone stopped: press the key again", Ink.red) }
+                            WaitAlarm.write(WaitAlarm.line(at: Date(), take: "-", model: HearEngine.current.title, audio: secs, waited: 0, what: "the recording ended by itself: " + why))
                         }
                         Ears.warm()                                    // v28: the model is ready before the words arrive
                         self.loudest = -160
