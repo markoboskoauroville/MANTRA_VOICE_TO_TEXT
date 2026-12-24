@@ -4,6 +4,10 @@
 - Model `gemini-transcribe-1` (Google, 10.12.2026; replaces gemini-3.5-transcribe), `Adapters.googleTranscribe`: POST generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1:generateContent, audio inline, `generationConfig.audioTranscriptionConfig` {languageCodes, customVocabulary}.
 - Keys: ring `geminiFree` = the Gemini keys whose fingerprint is in `defaults read com.mantra.voicetotext geminiFreeKeys`. None named = not sent, the next provider writes. Proof of a free key: a model without a free tier (gemini-3.1-pro-preview, 1 token) answers 429 with a FreeTier quota and limit 0. A project that gets billing later must be taken out by hand.
 - Limits per free project: 30 requests a minute, 300 a day. So pieces are cut the classic way (not at each sentence as with Chirp), and it never stands in for another model. Not on the relay.
+- INSTALLED 24.12.2026 22:38, selected for en, hr and auto; self test 247 of 247. `--hear google_transcribe` with computer voices: en, hr and auto right in 1.1 to 1.5 s, silence gives no words, a take cut at pauses 0.22 s from stop to text. NOT proven: his own voice by F1 and F2, typed into a box.
+- Seen: the same sentence said again word for word inside ONE piece is written once; different sentences are all kept. It writes "9:00" for "nine".
+- Two proven keys = 600 requests a day; 270 takes were logged on 24.12.2026. Past that the fallback writes (Groq first).
+- Back to Chirp: settings page, Models, or POST /api/set {"key":"engine_en","value":"google_chirp"} (also engine_hr, engine_auto).
 - The 300 dollar trial does not pay for it (Google: trials from 16.11.2026 on exclude Gemini).
 
 **v121, 24.12.2026:** INSTALLED 24.12.2026, self test green, NOT yet tried live: the X and the talk key on a real take with every model dead (private repo tools/vtf/live.py X, K). the live test of v120 found: the talk key did not stop a take whose last piece was falling back (the pieces had no share in the take's `Stop`), the block did not say which model goes on, and with every model dead all were asked twice. `Fallback.Stop.join`, `Chunker.stopper`, `Outcome.dead`.
