@@ -200,3 +200,6 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 ## v108 (23.12.2026): History holds Retranscribe
 - Settings page: History is the first tab (list with Type / Retry, Transcribe again, Old and new); no Retranscribe tab. Rule `firstTab` in index.html.
 - Tests: `node tests/first_tab_test.cjs`; on the running app `node tests/history_live.cjs /full/clip.wav <private folder> groq_v3 108` (off-screen, empty profile).
+
+## v122 (24.12.2026): Gemini Transcribe 1 is the main model
+- `google_transcribe` = Google's gemini-transcribe-1, only on Gemini keys proven free tier (`defaults geminiFreeKeys`, fingerprints; ring `geminiFree`), 300 requests a day per key; Chirp 3 stays in the list. Facts, limits and the way back: repo TAKEOVER.md, VTG1. Check: `.github/ci/google_transcribe.py`.
