@@ -32,6 +32,8 @@ final class RecordingIndicator {
     private var testState = "recording"      // v64 hook: recording | paused | transcribing
     private var shownOn: NSRect?            // v65: the frame of the screen the ellipse is on
     private var checkedAt = Date.distantPast
+    private var bottom: CGFloat?            // v117: how high it stands, decided once per take (BlobPlace)
+    private var hiddenAt = Date.distantPast
     private var testScreen: Int?             // v64 hook: index in NSScreen.screens; nil = the screen with the mouse
     private var testSession: AVCaptureSession?
     private var testBands: MicBands?
@@ -118,6 +120,8 @@ final class RecordingIndicator {
 
     private func show(_ why: String) {
         let (sc, idx, rule) = pickScreen()
+        // v117: writing the take down is still the same take: the place stays
+        if why != "transcribing" || shownOn != sc.frame || Date().timeIntervalSince(hiddenAt) > 2 { decide(sc) }
         shownOn = sc.frame; checkedAt = Date()
         let w = RecordingIndicator.W, h = RecordingIndicator.H
         if panel == nil {
@@ -171,9 +175,15 @@ final class RecordingIndicator {
         status?.frame = NSRect(x: 0, y: low + H + 4, width: size.width, height: NoteView.H)
         model?.frame = NSRect(x: 0, y: 0, width: size.width, height: NoteView.H)
     }
+    /// v117: above the field he types in, never on it
+    private func decide(_ sc: NSScreen) {
+        let vf = sc.visibleFrame, f = FocusScreen.field(), y = BlobPlace.bottom(field: f, visible: vf, low: vf.minY + 14).rounded(.up)
+        bottom = y
+        appendLog("indicator: place \(Int(y - vf.minY)) above the bottom, field \(f.map { NSStringFromRect($0) } ?? "not known")")
+    }
     private func place(_ sc: NSScreen) -> NSRect {
         let vf = sc.visibleFrame, s = RecordingIndicator.size(note, modelNote, within: vf.width)
-        let r = NSRect(x: (vf.midX - s.width / 2).rounded(), y: vf.minY + 14, width: s.width, height: s.height)
+        let r = NSRect(x: (vf.midX - s.width / 2).rounded(), y: bottom ?? vf.minY + BlobPlace.raised, width: s.width, height: s.height)
         panel?.setFrame(r, display: false)
         RecordingIndicator.arrange(s, view, note, modelNote)
         return r
@@ -224,12 +234,13 @@ final class RecordingIndicator {
         let (sc, idx, rule) = pickScreen()
         guard sc.frame != shownOn else { return }
         shownOn = sc.frame
+        decide(sc)
         let r = place(sc)
         appendLog("indicator: moved to screen \(idx) by rule \(rule), frame \(NSStringFromRect(r))")
     }
 
     private func hide() {
-        shown = false
+        shown = false; hiddenAt = Date()
         RecordingIndicator.live = false
         panel?.orderOut(nil)
         appendLog("indicator: hidden")

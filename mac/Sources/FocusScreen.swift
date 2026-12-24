@@ -53,6 +53,29 @@ enum FocusScreen {
         return nil
     }
 
+    /// v117: the box he types in, in AppKit coordinates; nil = not known (no text field focused, or the app does not say).
+    /// A web app's field is only its lines of text: the box drawn around it is the biggest parent that is hardly bigger.
+    /// A terminal or a document is one tall text area: there it is the line with the insertion point.
+    static func field() -> CGRect? {
+        guard let ph = NSScreen.screens.first?.frame.height else { return nil }
+        let sys = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(sys, 0.25)
+        guard let f = TextTarget.element(TextTarget.attr(sys, kAXFocusedUIElementAttribute)), TextTarget.pid(f) != getpid() else { return nil }
+        AXUIElementSetMessagingTimeout(f, 0.25)
+        guard [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(TextTarget.role(f)), let text = rect(f) else { return nil }
+        if text.height > 240, let line = caret(f) {
+            return appKitRect(fromAX: CGRect(x: text.minX, y: line.minY, width: text.width, height: line.height), primaryHeight: ph)
+        }
+        var box = text, el = f
+        for _ in 0..<8 {
+            guard let up = TextTarget.element(TextTarget.attr(el, kAXParentAttribute)) else { break }
+            AXUIElementSetMessagingTimeout(up, 0.1)
+            guard let r = rect(up), r.height <= text.height + 60, r.width <= text.width + 160 else { break }
+            box = box.union(r); el = up
+        }
+        return appKitRect(fromAX: box, primaryHeight: ph)
+    }
+
     /// the screen for the ellipse and the rule that decided it ("a" ... "d")
     static func resolve() -> (screen: NSScreen, index: Int, rule: String) {
         let screens = NSScreen.screens

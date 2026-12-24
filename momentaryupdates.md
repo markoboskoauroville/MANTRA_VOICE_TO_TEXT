@@ -549,3 +549,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 ## 24.12.2026, 09:16 (queue VT1, through S; v114)
 
 > Please fix the bug in TTT on both platform Android and where this is called vox to text. When I read numbers, I pause, I read next number, I pause, I read next number. What is typed is all numbers without any spaces in between. The pause always means space.
+
+## 24.12.2026, 11:20 (queue VB1, through S; v117)
+
+> The blob is now fixed, before it was disappearing from the full screen view. But now you can see how it covers actual prompt. So position should be a bit up above the prompt. And fix that part, please.

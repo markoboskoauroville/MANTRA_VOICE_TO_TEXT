@@ -994,7 +994,7 @@ if CommandLine.arguments.contains("--selftest") {
     t("grammar and style: each switch changes only itself, in its own language \(switchBad)", switchBad.isEmpty)
     t("overlay: the word of the take's language", RecordingIndicator.word("en") == "EN" && RecordingIndicator.word("hr") == "HR"      // VG1b
         && RecordingIndicator.word("auto") == "AUTO")
-    for (n, ok) in RecordingIndicator.selfTests() + WaitAlarm.selfTests() { t(n, ok) }      // v112
+    for (n, ok) in RecordingIndicator.selfTests() + WaitAlarm.selfTests() + BlobPlace.selfTests() { t(n, ok) }      // v112
     t("keys: the other language's key changes a take, its own ends it, AUTO is ended by both", Stripe.changes(take: "en", key: "hr")      // VG1c
         && Stripe.changes(take: "hr", key: "en") && !Stripe.changes(take: "en", key: "en") && !Stripe.changes(take: "hr", key: "hr")
         && !Stripe.changes(take: "auto", key: "en") && !Stripe.changes(take: "auto", key: "hr"))
