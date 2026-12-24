@@ -24,7 +24,7 @@ enum Frankfurt {
         "speechmatics": .speechmatics, "soniox": .soniox, "google_v1": .google, "elevenlabs": .elevenlabs,
         "cloudflare": .cloudflare, "google_chirp": .chirp]
     static let whole: Set<String> = ["cloudflare", "google_chirp"]
-    static func runsThere(_ id: String) -> Bool { id != "parakeet" && id != "whisper" && Catalog.byId(id) != nil && !(id == "google_chirp" && ChirpAccounts.managed) }      // v104: the relay has its own keys
+    static func runsThere(_ id: String) -> Bool { id != "parakeet" && id != "whisper" && id != "google_transcribe" && Catalog.byId(id) != nil && !(id == "google_chirp" && ChirpAccounts.managed) }      // v104: the relay has its own keys
 
     private static var checked = Date.distantPast
     private static var alive = false

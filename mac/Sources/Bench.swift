@@ -67,6 +67,7 @@ enum Bench {
         if let why = render(say) { return "FAILED: " + why }
         var results: [String: Any] = [:], failed: [String: String] = [:], skipped: [String: String] = [:]
         for s in Catalog.all {
+            if s.onlyPicked { skipped[s.id] = "only when picked"; continue }
             if s.paid { skipped[s.id] = "paid, only when picked"; continue }
             if !Catalog.available(s) { skipped[s.id] = s.ring == nil ? "not on this Mac" : "no working key"; continue }
             var scores: [Int] = [], secs = 0.0, lastErr = ""

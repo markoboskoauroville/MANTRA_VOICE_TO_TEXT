@@ -9,7 +9,7 @@ enum ModelRoad {
     static func engine(_ picked: String, lang: String, seconds: Double, canAfford: (EngineSpec, Double) -> Bool, available: (EngineSpec) -> Bool) -> String {
         guard picked == "google_chirp", let c = Catalog.byId(picked), !canAfford(c, seconds + margin) || !available(c) else { return picked }
         return Catalog.order(lang).first { id in
-            guard id != picked, let s = Catalog.byId(id), !s.paid else { return false }
+            guard id != picked, let s = Catalog.byId(id), !s.paid, !s.onlyPicked else { return false }
             return available(s) && canAfford(s, seconds)
         } ?? "whisper"
     }
@@ -29,6 +29,13 @@ enum ModelRoad {
         let hr = ["hr", "auto"].map { engine("google_chirp", lang: $0, seconds: 20, canAfford: { s, _ in s.id != "google_chirp" }, available: { $0.id != "assemblyai" }) }
         out.append(("Croatian and AUTO stop at the same minutes, their own order, never a paid one", hr == ["groq_v3", "groq_v3"]))
         out.append(("Chirp: a request past the limit is not sent and not counted", !Quota.reserveChirp(5, limit: -1)))
+        let free = Catalog.byId("google_transcribe")
+        out.append(("Gemini Transcribe 1 is the main model, never a stand-in for another, never on the relay", free?.onlyPicked == true
+            && !Fallback.full([]).contains("google_transcribe") && !Frankfurt.runsThere("google_transcribe")
+            && engine("google_chirp", lang: "en", seconds: 20, canAfford: { s, _ in s.id == "google_transcribe" }, available: all) == "whisper"))
+        let ks = [KeyEntry(key: "a", title: "one"), KeyEntry(key: "b", title: "two")]
+        out.append(("only keys proven free are used, none named = none", Keys.provenFree(ks, [Ring.fingerprint("b")]) == [ks[1]] && Keys.provenFree(ks, []).isEmpty))
+        out.append(("Gemini Transcribe 1: the parts are joined with a space", Adapters.transcribed(Data(#"{"candidates":[{"content":{"parts":[{"text":"One.","audioTranscription":{"text":"One."}},{"text":"Dva."}]}}]}"#.utf8)) == "One. Dva."))
         out.append(("an engine he picked himself is not changed", engine("soniox", lang: "en", seconds: 20, canAfford: { _, _ in false }, available: all) == "soniox"))
         return out
     }

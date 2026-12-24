@@ -16,6 +16,7 @@ struct EngineSpec {
     let reset: Reset
     let pricePerHour: Double
     let paid: Bool                       // no free quota known: runs only when picked
+    var onlyPicked = false               // VTG1: free, but nothing chooses it by itself (Google may use what the free tier hears)
 
     var local: Bool { ring == nil }
     var freeMinutes: Int { freeSeconds.isFinite ? Int((freeSeconds / 60).rounded()) : 0 }
@@ -48,6 +49,8 @@ enum Catalog {
         EngineSpec(id: "speechmatics", name: "Speechmatics", short: "Speechmatics", ring: .speechmatics, freeSeconds: 1_500_000, reset: .oneOff, pricePerHour: 0.24, paid: false),
         EngineSpec(id: "google_v1", name: "Google Speech v1", short: "Google", ring: .google, freeSeconds: 3_600, reset: .monthly, pricePerHour: 1.44, paid: false),
         EngineSpec(id: "google_chirp", name: "Google Chirp 3 (v2)", short: "Chirp 3", ring: .chirp, freeSeconds: 3_600, reset: .monthly, pricePerHour: 0.96, paid: false),
+        // VTG1 (24.12.2026): Google's newest transcription model, on the keys proven free tier only (Keys, geminiFree)
+        EngineSpec(id: "google_transcribe", name: "Gemini Transcribe 1 (free tier)", short: "Transcribe 1", ring: .geminiFree, freeSeconds: .infinity, reset: .none, pricePerHour: 0.19, paid: false, onlyPicked: true),
         EngineSpec(id: "soniox", name: "Soniox", short: "Soniox", ring: .soniox, freeSeconds: 0, reset: .none, pricePerHour: 0.10, paid: true),
         EngineSpec(id: "elevenlabs", name: "ElevenLabs Scribe", short: "ElevenLabs", ring: .elevenlabs, freeSeconds: 0, reset: .none, pricePerHour: 0.22, paid: true),
     ]
@@ -58,8 +61,9 @@ enum Catalog {
     /// test and down there are the worst ones"): the test of 15.11.2026, one recording of the reference sentence, three
     /// times per engine: exact and fast first; Soniox and ElevenLabs (paid, not tested) last
     /// v111 (Marko, 23.12.2026: "Chirp is the main engine"): the default of every language and the first of every list
-    static let main = "google_chirp"
-    static let qualityRank = ["google_chirp", "assemblyai", "groq_v3", "whisper", "gemini", "groq_turbo", "cloudflare",
+    /// v122 (Marko, 24.12.2026: "Don't use chirp. Use the most more advanced model"; "Yes, I accept that. If this model works for free then let's use it")
+    static let main = "google_transcribe"
+    static let qualityRank = ["google_transcribe", "google_chirp", "assemblyai", "groq_v3", "whisper", "gemini", "groq_turbo", "cloudflare",
                               "deepgram", "speechmatics", "parakeet", "google_v1", "soniox", "elevenlabs"]
     /// every engine of the catalogue, best first (one not in the ranking goes last)
     static func ranked() -> [String] { qualityRank.filter { byId($0) != nil } + all.map(\.id).filter { !qualityRank.contains($0) } }
@@ -70,8 +74,8 @@ enum Catalog {
     }
 
     // TTT's recommended chains (docs/stt-providers.md), the rest after, so every engine has a place
-    static let orderEN = ["google_chirp", "assemblyai", "parakeet", "groq_turbo", "cloudflare", "deepgram", "gemini", "speechmatics", "groq_v3", "whisper", "google_v1", "soniox", "elevenlabs"]
-    static let orderHR = ["google_chirp", "assemblyai", "groq_v3", "elevenlabs", "deepgram", "parakeet", "cloudflare", "gemini", "speechmatics", "groq_turbo", "whisper", "google_v1", "soniox"]
+    static let orderEN = ["google_transcribe", "google_chirp", "assemblyai", "parakeet", "groq_turbo", "cloudflare", "deepgram", "gemini", "speechmatics", "groq_v3", "whisper", "google_v1", "soniox", "elevenlabs"]
+    static let orderHR = ["google_transcribe", "google_chirp", "assemblyai", "groq_v3", "elevenlabs", "deepgram", "parakeet", "cloudflare", "gemini", "speechmatics", "groq_turbo", "whisper", "google_v1", "soniox"]
     static func order(_ lang: String) -> [String] { lang == "en" ? orderEN : orderHR }
 
     /// can this engine run now: a local one where it lives, a cloud one with at least one working key
@@ -113,7 +117,7 @@ enum Catalog {
     static func tag(_ id: String) -> String {
         ["parakeet": "PARAKEET", "whisper": "WHISPER", "groq_turbo": "GROQ TRB", "groq_v3": "GROQ V3", "cloudflare": "CLOUDFL",
          "gemini": "GEMINI", "deepgram": "DEEPGRAM", "assemblyai": "ASSEMBLY", "speechmatics": "SPEECHM", "google_v1": "GOOGLE",
-         "google_chirp": "CHIRP 3", "soniox": "SONIOX", "elevenlabs": "ELEVEN"][id] ?? id.uppercased()
+         "google_chirp": "CHIRP 3", "google_transcribe": "TRANSCR 1", "soniox": "SONIOX", "elevenlabs": "ELEVEN"][id] ?? id.uppercased()
     }
 
     static func shown(_ s: EngineSpec, lang: String) -> String { Stats.name(s, lang, long: true) }

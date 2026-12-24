@@ -459,7 +459,7 @@ final class Chunker {
         out.append(("Chirp 3 switch: on = sentences for en and hr, AUTO and off = as before", ["en", "hr", "auto"].map { Mode.of(HearEngine(id: "google_chirp", lang: $0)) } == (Chirp.whileTalking ? [.sentences, .sentences, .classic] : [.classic, .classic, .classic])))
         let l = Stages.lines([Stages.Take(lang: "en", engine: "assemblyai", closing: 100, words: 400, text: 50, typing: 50)])
         out.append(("the statistics say the time from release to typed", l.count == 1 && l[0].hasPrefix("English, release to typed: 0.6 s")))
-        out.append(("Chirp 3 is first in every list and the default", ["en", "hr", "auto"].allSatisfy { Catalog.menuOrder($0).first == Catalog.main && Catalog.order($0).first == Catalog.main } && Catalog.ranked().first == Catalog.main && Catalog.main == "google_chirp"))
+        out.append(("Gemini Transcribe 1 is first in every list and the default", ["en", "hr", "auto"].allSatisfy { Catalog.menuOrder($0).first == Catalog.main && Catalog.order($0).first == Catalog.main } && Catalog.ranked().first == Catalog.main && Catalog.main == "google_transcribe"))
         return out
     }
 }

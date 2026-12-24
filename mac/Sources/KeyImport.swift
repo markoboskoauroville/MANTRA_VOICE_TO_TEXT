@@ -351,7 +351,7 @@ enum KeyImporter {
     static func retest() -> String {
         var out: [String] = [], removed = 0
         let q = DispatchQueue(label: "retest")
-        for p in Provider.allCases {
+        for p in Provider.allCases where p != .geminiFree {      // a part of the Gemini ring, tested there
             let list = Keys.entries(p)
             if list.isEmpty { continue }
             var verdicts = [KStatus?](repeating: nil, count: list.count)

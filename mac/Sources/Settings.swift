@@ -603,7 +603,7 @@ final class SettingsWindow: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     // Google engines, and so on")
     static let families: [(String, Set<String>)] = [
         ("WHISPER · PARAKEET", ["parakeet", "whisper", "groq_turbo", "groq_v3", "cloudflare"]),
-        ("GOOGLE", ["gemini", "google_v1", "google_chirp"]),
+        ("GOOGLE", ["gemini", "google_v1", "google_chirp", "google_transcribe"]),
         ("OTHERS", ["deepgram", "assemblyai", "speechmatics", "soniox", "elevenlabs"]),
     ]
 

@@ -23,12 +23,12 @@ import CryptoKit
 // corrects. AssemblyAI's key is 32 hex with no prefix, so it is taken only where AssemblyAI is meant (its own file
 // picker, a file or block that names it: keyring.md §4).
 enum Provider: String, CaseIterable {
-    case groq, assemblyai, deepgram, speechmatics, gemini, google, chirp, cloudflare, soniox, elevenlabs, anthropic
+    case groq, assemblyai, deepgram, speechmatics, gemini, geminiFree, google, chirp, cloudflare, soniox, elevenlabs, anthropic
 
     var title: String {
         switch self {
         case .groq: return "Groq"; case .assemblyai: return "AssemblyAI"; case .deepgram: return "Deepgram"
-        case .speechmatics: return "Speechmatics"; case .gemini: return "Gemini"; case .google: return "Google Speech"
+        case .speechmatics: return "Speechmatics"; case .gemini: return "Gemini"; case .geminiFree: return "Gemini free tier"; case .google: return "Google Speech"
         case .chirp: return "Google service account"; case .cloudflare: return "Cloudflare"; case .soniox: return "Soniox"
         case .elevenlabs: return "ElevenLabs"; case .anthropic: return "Anthropic"
         }
@@ -77,8 +77,12 @@ enum Keys {
 
     static func entries(_ p: Provider) -> [KeyEntry] {
         if p == .chirp, ChirpAccounts.managed { return ChirpAccounts.entries() }      // v104
+        if p == .geminiFree { return provenFree(stored(.gemini), UserDefaults.standard.stringArray(forKey: "geminiFreeKeys") ?? []) }
         return stored(p)
     }
+    /// VTG1: of the Gemini keys only those whose project was measured to be free tier. Which ones is a setting of this Mac
+    /// (defaults geminiFreeKeys, fingerprints, never keys); none named = none used, so a paid project is never billed.
+    static func provenFree(_ all: [KeyEntry], _ proven: [String]) -> [KeyEntry] { all.filter { proven.contains(Ring.fingerprint($0.key)) } }
     private static func stored(_ p: Provider) -> [KeyEntry] { lock.lock(); defer { lock.unlock() }; return all()[p.rawValue] ?? [] }
     static func get(_ p: Provider) -> [String] { entries(p).map(\.key) }
 

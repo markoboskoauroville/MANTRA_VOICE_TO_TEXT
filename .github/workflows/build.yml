@@ -26,6 +26,8 @@ jobs:
         run: bash .github/ci/mantra_browser.sh
       - name: Wispr Flow is gone, he reads model, Chirp 3 is the main one (v111)
         run: python3 .github/ci/models_not_engines.py
+      - name: Gemini Transcribe 1 only when picked, only on proven free keys (v122)
+        run: python3 .github/ci/google_transcribe.py
       - name: A take that lands nowhere is shown in the note (v107)
         run: bash .github/ci/lost_note.sh
       - name: The settings page opens on History, its first tab (v108)
@@ -51,12 +53,12 @@ jobs:
         run: |
           BIN=$(ls "mac/build/$APP.app/Contents/MacOS/"* | head -1)
           "$BIN" --selftest
-      - name: Fresh preferences choose Chirp 3 (v111)
+      - name: Fresh preferences choose Gemini Transcribe 1 (v122)
         run: |
           BIN=$(ls "mac/build/$APP.app/Contents/MacOS/"* | head -1)
           defaults delete com.mantra.voicetotext 2>/dev/null || true
           "$BIN" --main-model | tee "$RUNNER_TEMP/main.txt"
-          [ "$(cat "$RUNNER_TEMP/main.txt")" = "en google_chirp hr google_chirp auto google_chirp" ] || { echo "FAIL: the default is not Chirp 3"; exit 1; }
+          [ "$(cat "$RUNNER_TEMP/main.txt")" = "en google_transcribe hr google_transcribe auto google_transcribe" ] || { echo "FAIL: the default is not Gemini Transcribe 1"; exit 1; }
       - name: A wrong option never starts the app (v81)
         run: |
           BIN=$(ls "mac/build/$APP.app/Contents/MacOS/"* | head -1)

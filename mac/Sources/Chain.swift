@@ -109,6 +109,7 @@ enum Chain {
         case "speechmatics": return Adapters.speechmatics(wav, lang: lang)
         case "google_v1": return Adapters.googleV1(wav, lang: lang, seconds: seconds)
         case "google_chirp": return Adapters.chirp(wav, lang: lang)
+        case "google_transcribe": return Adapters.googleTranscribe(wav, lang: lang)
         case "soniox": return Adapters.soniox(wav, lang: lang)
         case "elevenlabs": return Adapters.elevenlabs(wav, lang: lang)
         default: return .failure(EngineError("unknown model \(s.id)"))

@@ -96,6 +96,27 @@ enum Adapters {
         }
     }
 
+    // MARK: Gemini Transcribe 1 (VTG1, 24.12.2026): Google's own transcription model, not a prompt. ai.google.dev/gemini-api/docs/transcribe
+    static func googleTranscribe(_ wav: Data, lang: String) -> Result<String, EngineError> {
+        guard !Keys.entries(.geminiFree).isEmpty else { return .failure(EngineError("Gemini Transcribe 1: no key proven free tier on this Mac, not sent")) }
+        return Ring.run(.geminiFree) { key -> Ring.Outcome<String> in
+            var cfg: [String: Any] = ["languageCodes": lang == "en" ? ["en-US"] : lang == "hr" ? ["hr-HR"] : ["hr-HR", "en-US"]]
+            let n = names(); if !n.isEmpty { cfg["customVocabulary"] = Array(n.prefix(200)) }
+            let b: [String: Any] = ["contents": [["parts": [["inlineData": ["mimeType": "audio/wav", "data": wav.base64EncodedString()]]]]],
+                                    "generationConfig": ["audioTranscriptionConfig": cfg]]
+            let r = request("https://generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1:generateContent",
+                            headers: ["x-goog-api-key": key, "Content-Type": "application/json"], body: jsonBody(b))
+            return .from(call(r)) { transcribed($0) }
+        }
+    }
+    /// every part's words, joined with a space (Google's guide: the parts carry none between them)
+    static func transcribed(_ d: Data) -> String? {
+        guard let c = (json(d)["candidates"] as? [[String: Any]])?.first else { return nil }
+        let parts = (c["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
+        return parts.compactMap { (($0["audioTranscription"] as? [String: Any])?["text"] ?? $0["text"]) as? String }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     // MARK: Deepgram Nova-3 (the audio itself as the body)
     static func deepgram(_ wav: Data, lang: String) -> Result<String, EngineError> {
         Ring.run(.deepgram) { key -> Ring.Outcome<String> in
