@@ -539,6 +539,7 @@ final class Stripe: NSObject {
             Chain.onStatus = { s in DispatchQueue.main.async { guard mine == self.take, !self.cancelled else { return }; self.say(s, Ink.amber) } }   // (the pieces' queue cleared it)
             let said: Hear.Heard
             if let p = pieces, let t = p.text { said = Hear.Heard(result: .success(t), lang: p.lang, used: p.used, route: (p.route ?? "") + (p.chunks > 1 ? " · \(p.chunks) pieces" : "")) }
+            else if pieces?.dead == true { said = Hear.Heard(result: .failure(EngineError("\(Fallback.none): the recording is in History"))) }      // v121
             else { said = Hear.run(hear, wav: wav, live: true, stop: stop) }
             let raw = said.result
             let partial = pieces?.partial ?? ""

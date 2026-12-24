@@ -13,6 +13,8 @@ sed -n '/func cancelProcessing()/,/^    }/p' main.swift | grep -q 'stop?.pull()'
 sed -n '/    func pressed()/,/^    }/p' main.swift | grep -q 'stopAll(' || fail "the talk key does not stop a stuck take"
 grep -q 'stopAll("X of the block")' RecordingIndicator.swift || fail "the block has no X"
 sed -n '/func stopAll(/,/^    }/p' main.swift | grep -q 'History.add(' || fail "the X throws the recording away"
+sed -n '/func collect(/,/^    }/p' Chunker.swift | grep -q 'join(stopper)' || fail "the pieces of a take have no share in its Stop (v121)"
+echo "$P" | grep -q 'pieces?.dead == true' || fail "with every model dead all of them are asked twice (v121)"
 grep -q 'fallback_1' ../Resources/settings/index.html || fail "the order is not on the settings page"
 [ $bad = 0 ] && echo "ok: another provider when a model does not answer, one X to stop it"
 exit $bad

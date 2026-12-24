@@ -29,7 +29,7 @@ final class Chunker {
     static let folder = Keys.folder.appendingPathComponent("chunks")
     static let longest: Double = 180            // a chunk with no pause at all is cut at its quietest moment after 3 minutes
 
-    struct Piece { let index: Int; let file: URL; let seconds: Double; var text: String?; var error: String?; var tookSecs: Double = 0; var live: LiveRequest? = nil }
+    struct Piece { let index: Int; let file: URL; let seconds: Double; var text: String?; var error: String?; var failedAt: Date?; var tookSecs: Double = 0; var live: LiveRequest? = nil }
 
     private let lock = NSLock()
     private let work = DispatchQueue(label: "vox-chunks")        // one chunk at a time, in order
@@ -62,6 +62,8 @@ final class Chunker {
     private var taken: [Float] = []             // before it, back to the first word: only for a change of language (VG1c)
     private var catching = false                // the voice so far is being cut again: fewer, longer pieces
     private var dir: URL?
+    private var stopper = Fallback.Stop()       // v121: ends the wait of every piece of this take
+    private var closedAt = Date.distantFuture
     private var pieces: [Piece] = []
     private var hear: HearEngine?
     // the silence detector (20 ms frames)
@@ -88,6 +90,7 @@ final class Chunker {
     private func reset(_ engine: HearEngine) {
         samples = []; taken = []; pieces = []; hear = engine; frame = []
         floorDB = -60; silentFrames = 0; speechFrames = 0; silenceStartSample = 0; frameDBs = []; cutsLog = []
+        stopper.pull(); stopper = Fallback.Stop(); closedAt = .distantFuture
         request?.cancel(); request = nil; asked = false; sent = 0; closed = false; running = DispatchGroup(); mode = Mode.of(engine); notes = Hear.Heard(result: .success(""))
         let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss-SSS"
         dir = Chunker.folder.appendingPathComponent(f.string(from: Date()))
@@ -121,7 +124,7 @@ final class Chunker {
 
     /// the take was thrown away (Esc, too quiet): nothing more is sent, the files go
     func discard() {
-        lock.lock(); active = false; let d = dir; request?.cancel(); request = nil; pieces.forEach { $0.live?.cancel() }; samples = []; taken = []; pieces = []; dir = nil; lock.unlock()
+        lock.lock(); active = false; stopper.pull(); let d = dir; request?.cancel(); request = nil; pieces.forEach { $0.live?.cancel() }; samples = []; taken = []; pieces = []; dir = nil; lock.unlock()
         work.async { if let d { try? FileManager.default.removeItem(at: d) } }
     }
 
@@ -220,7 +223,8 @@ final class Chunker {
     var probe: ((Double) -> Void)?                               // the self test: only the length of each piece, nothing is sent
     private func dispatch(_ idx: Int, _ part: [Float], rate: Double, url: URL, engine: HearEngine, live: LiveRequest?) {
         if let probe { probe(Double(part.count) / rate); return }
-        (mode == .classic ? work : side).async(group: running) { [self] in send(idx, part, rate: rate, url: url, engine: engine, live: live) }
+        let s = stopper
+        (mode == .classic ? work : side).async(group: running) { [self] in send(idx, part, rate: rate, url: url, engine: engine, live: live, stop: s) }
     }
 
     // MARK: writing down (the serial queue)
@@ -240,7 +244,7 @@ final class Chunker {
         } catch { appendLog("chunks: cannot write \(url.lastPathComponent): \(error.localizedDescription)"); return false }
     }
 
-    private func send(_ idx: Int, _ part: [Float], rate: Double, url: URL, engine: HearEngine, live: LiveRequest?) {
+    private func send(_ idx: Int, _ part: [Float], rate: Double, url: URL, engine: HearEngine, live: LiveRequest?, stop: Fallback.Stop? = nil) {
         if let live {
             let t0 = Date()
             switch live.wait() {
@@ -253,12 +257,12 @@ final class Chunker {
             }
         }
         // the take was thrown away, or its language changed while this piece waited its turn (VG2a): nothing is sent
-        lock.lock(); let mine = pieces.contains { $0.file == url }; lock.unlock()
+        lock.lock(); let mine = pieces.contains { $0.file == url }, over = closed; lock.unlock()
         guard mine else { return }
         guard Chunker.write(part, rate: rate, to: url) else { setResult(url, nil, "not written to disk", 0); return }
-        Chain.onStatus = nil                     // no status of an earlier take on the pill while he talks
+        if !over { Chain.onStatus = nil }        // (v121: after the key he sees which model goes on) no status of an earlier take on the pill while he talks
         let t0 = Date()
-        let said = Hear.run(engine, wav: url, piece: true, live: true), r = said.result
+        let said = Hear.run(engine, wav: url, piece: true, live: true, stop: stop), r = said.result
         let took = Date().timeIntervalSince(t0)
         switch r {
         case .success(let t): setResult(url, t, nil, took, said); try? t.write(to: url.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)
@@ -272,18 +276,18 @@ final class Chunker {
         lock.lock(); defer { lock.unlock() }
         guard let i = pieces.firstIndex(where: { $0.file == url }) else { return }       // (a piece of a take thrown away)
         if let said { notes = said }
-        pieces[i].text = text; pieces[i].error = err; pieces[i].tookSecs = took
+        pieces[i].text = text; pieces[i].error = err; pieces[i].failedAt = err == nil ? nil : Date(); pieces[i].tookSecs = took
     }
 
     // MARK: the end of the take (Stripe.process, off the main thread)
 
-    struct Outcome { var parts: [String] = []; let text: String?; let partial: String; let chunks: Int; let failed: [Int]; let log: [String]; let lang, used, route: String? }
+    struct Outcome { var parts: [String] = []; var dead = false; let text: String?; let partial: String; let chunks: Int; let failed: [Int]; let log: [String]; let lang, used, route: String? }
 
     /// the voice has ended: what is left goes out at once (called first of all; collect() then only waits)
     func close() {
         lock.lock(); defer { lock.unlock() }
         guard active, !closed else { return }
-        closed = true
+        closed = true; closedAt = Date()
         defer { active = false; samples = []; taken = [] }
         guard rate > 0, !samples.isEmpty, mode == .live || short || !pieces.isEmpty else { return }
         if speechFrames == 0, !pieces.isEmpty { request?.cancel(); request = nil; return }                  // only quiet since the last cut: nothing to wait for
@@ -296,17 +300,20 @@ final class Chunker {
     /// for (a failed one is tried once more), and the texts are joined in order; `text` nil = a piece failed (use the whole file)
     func collect(stop: Fallback.Stop? = nil) -> Outcome? {
         close()
-        lock.lock(); let d0 = dir, h0 = hear, none = pieces.isEmpty, group = running; lock.unlock()
+        lock.lock(); let d0 = dir, h0 = hear, none = pieces.isEmpty, group = running, ended = closedAt; stop?.join(stopper); lock.unlock()
         guard !none, let d = d0, let h = h0 else { return nil }
         while group.wait(timeout: .now() + 0.1) == .timedOut { if stop?.pulled == true { break } }      // every piece (v120: or Stop)
         lock.lock()
         guard dir == d0 else { lock.unlock(); return nil }           // v120: stopped, and the next take has begun
         var list = pieces; pieces = []; dir = nil; lock.unlock()      // taken once: never the text of the next take
-        for i in list.indices where list[i].text == nil && stop?.pulled != true && list[i].error?.hasPrefix(Fallback.none) != true && FileManager.default.fileExists(atPath: list[i].file.path) {
+        // v121: no model answered after he had ended the take = not asked all over again; one that failed earlier is tried once more
+        var dead = list.contains { $0.error?.hasPrefix(Fallback.none) == true && ($0.failedAt ?? ended) >= ended }
+        for i in list.indices where list[i].text == nil && !dead && stop?.pulled != true && FileManager.default.fileExists(atPath: list[i].file.path) {
             appendLog("chunks: \(list[i].index) once more (\(list[i].error ?? "?"))")
             let said = Hear.run(h, wav: list[i].file, piece: true, live: true, stop: stop)
             if case .success(let t) = said.result {
                 note(said); list[i].text = t; list[i].error = nil }
+            else if case .failure(let e) = said.result, e.message.hasPrefix(Fallback.none) { dead = true }
         }
         let failed = list.filter { $0.text == nil }.map(\.index)
         let parts = list.compactMap { $0.text?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -314,7 +321,7 @@ final class Chunker {
         lock.lock(); let log = cutsLog, n = notes; lock.unlock()
         appendLog("chunks: \(list.count) pieces, " + (failed.isEmpty ? "all written down" : "not written down: \(failed)") + " · " + log.joined(separator: "; "))
         work.async { try? FileManager.default.removeItem(at: d) }        // the whole recording is in History
-        return Outcome(parts: parts, text: failed.isEmpty && !joined.isEmpty && !Hear.invented(joined) ? joined : nil, partial: joined, chunks: list.count, failed: failed, log: log, lang: n.lang, used: n.used, route: n.route)
+        return Outcome(parts: parts, dead: dead, text: failed.isEmpty && !joined.isEmpty && !Hear.invented(joined) ? joined : nil, partial: joined, chunks: list.count, failed: failed, log: log, lang: n.lang, used: n.used, route: n.route)
     }
 
     // MARK: the measurement without a voice: --chunk-test <audio> [engine] [lang]

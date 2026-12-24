@@ -12,13 +12,15 @@ enum Fallback {
     final class Stop {
         private let lock = NSLock()
         private var _pulled = false, _trying = false
+        private var pieces: Stop?                // v121: the stop of the pieces sent while he talked: one Stop for the whole take
         var pulled: Bool { lock.lock(); defer { lock.unlock() }; return _pulled }
         /// a model did not answer and the walk goes on: the talk key stops it then
         var trying: Bool {
-            get { lock.lock(); defer { lock.unlock() }; return _trying }
+            get { lock.lock(); defer { lock.unlock() }; return _trying || pieces?.trying == true }
             set { lock.lock(); _trying = newValue; lock.unlock() }
         }
-        func pull() { lock.lock(); _pulled = true; lock.unlock() }
+        func pull() { lock.lock(); _pulled = true; let p = pieces; lock.unlock(); p?.pull() }
+        func join(_ p: Stop) { lock.lock(); pieces = p; let now = _pulled; lock.unlock(); if now { p.pull() } }
     }
 
     // MARK: the order (a setting)
@@ -142,6 +144,11 @@ enum Fallback {
         out.append(("Stop with no fallback ends the wait within 1 s (\(String(format: "%.2f", stopped.secs)) s)", stopped.text == nil && stopped.why == "stopped" && stopped.secs < 1.2))
         let late = go(ids, limit: 0.3) { id in if id == "google_chirp" { Thread.sleep(forTimeInterval: 0.6); return .success("late") }; return hang() }
         out.append(("a late answer of the first model still counts", late.text == "late" && late.id == "google_chirp" && late.secs < 1.2))
+        let whole = Stop(), piece = Stop()
+        whole.join(piece); piece.trying = true
+        let seen = whole.trying
+        whole.pull()
+        out.append(("a piece sent while he talked: its fallback is seen by the take, and Stop reaches it", seen && piece.pulled))
         let all: (EngineSpec) -> Bool = { _ in true }
         out.append(("the order: one model of each other provider, free ones, this Mac last", walk("google_chirp", order: full([]), canUse: all) == ["google_chirp", "groq_v3", "deepgram", "assemblyai", "whisper"]
             && walk("groq_turbo", order: full([]), canUse: { $0.id != "deepgram" }) == ["groq_turbo", "assemblyai", "cloudflare", "gemini", "whisper"]))
