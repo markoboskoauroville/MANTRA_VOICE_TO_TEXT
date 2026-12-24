@@ -1126,6 +1126,7 @@ if CommandLine.arguments.contains("--selftest") {
     for (name, ok) in LostNote.selfTests() { t("note: " + name, ok) }       // v107
     for (name, ok) in TextTarget.aimTests() { t("where a take goes: " + name, ok) }       // v107
     for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98
+    for (name, ok) in NumberSpaces.selfTests() { t("numbers: " + name, ok) }       // v114
     for (name, ok) in Retake.selfTests() { t("retranscribe: " + name, ok) }       // v89
     for (name, ok) in PersonalDictionary.selfTests() { t("dictionary: " + name, ok) }
     // v83: the window's pure parts (no window is made here) and the History undo (an entry switched off stops correcting)

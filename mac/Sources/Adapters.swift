@@ -153,7 +153,17 @@ enum Adapters {
                 let r = request(Chirp.address(project: project),
                                 headers: ["Authorization": "Bearer " + tok, "Content-Type": "application/json"], body: jsonBody(b))
                 return .from(Chirp.race(after: Chirp.late(Double(wav.count) / 32000), good: { $0.status == 200 },
-                                        { call(r, timeout: 20) }, { ChirpAccounts.reserve(project, secs) ? call(r, timeout: 20, on: Chirp.spare) : (0, Data(), [:], "no answer, and no free minutes to ask twice") })) { googleWords($0) }
+                                        { call(r, timeout: 20) }, { ChirpAccounts.reserve(project, secs) ? call(r, timeout: 20, on: Chirp.spare) : (0, Data(), [:], "no answer, and no free minutes to ask twice") })) {
+                    let words = googleWords($0), said = NumberSpaces.bursts(wav)      // v114: a pause between two numbers is a space
+                    guard NumberSpaces.worth(words, said), ChirpAccounts.reserve(project, secs) else { return words }
+                    var c = b["config"] as? [String: Any] ?? [:]; c["features"] = NumberSpaces.features
+                    let t0 = Date(), again = call(request(Chirp.address(project: project), headers: ["Authorization": "Bearer " + tok, "Content-Type": "application/json"],
+                                                          body: jsonBody(["config": c, "content": wav.base64EncodedString()])), timeout: Chirp.late(secs) + 1)
+                    let apart = again.status == 200 ? NumberSpaces.spaced(words, NumberSpaces.numbers(again.data), said) : nil
+                    appendLog(String(format: "numbers: asked for the pauses, %.1f s, %@", Date().timeIntervalSince(t0),
+                                     apart == nil ? (again.status == 200 ? "other digits, left as heard" : "no answer (\(again.status)), left as heard") : apart == words ? "no space missing" : "spaces put in"))
+                    return apart ?? words
+                }
             }
         }
     }

@@ -545,3 +545,7 @@ v80: typing suggestions no longer make a key wait. **Status:** pushed, installed
 > while it is sending text to transcription, I want to see in this waveform also the model it is sending it to. And also the same status which is at the top, like Chirp, noise, style correction, Claude, etc. So copy the status from the menu bar to this wave, at the top, and the model at the bottom, so I can really observe that my transcription will actually come one day.
 
 (16:30, through S; v113)
+
+## 24.12.2026, 09:16 (queue VT1, through S; v114)
+
+> Please fix the bug in TTT on both platform Android and where this is called vox to text. When I read numbers, I pause, I read next number, I pause, I read next number. What is typed is all numbers without any spaces in between. The pause always means space.
