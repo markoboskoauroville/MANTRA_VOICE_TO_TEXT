@@ -1,4 +1,4 @@
-**VT1, v114, 24.12.2026: A PAUSE BETWEEN TWO NUMBERS IS ALWAYS A SPACE.** Pushed; build, installation and live result: see the last line of this entry.
+**VT1, v114 and v115, 24.12.2026: A PAUSE BETWEEN TWO NUMBERS IS ALWAYS A SPACE.** v114 built and self tested, never installed: once its second question got no answer and the numbers stayed glued. v115 asks that question on the spare connection too (`Chirp.race`).
 - Cause, measured: Chirp itself writes "938" for "nine, three, eight" inside ONE piece. The joins (`Chunker.collect`) and the text fixes keep every space.
 - `NumberSpaces.swift`, called in `Adapters.chirp`: the words are always Chirp's plain answer. Digits side by side AND a pause (0.2 s or more) beside a short burst = Chirp is asked once more (custom prompt + word times), and that answer only says at which digit a pause lies. It can put in a space, never change a word or a digit. Log line `numbers: ...`.
 - Not done, on purpose: the prompt on every request (on a quiet piece it invented "1 2 3 ... 20"); word times on every request (a false last number now and then).

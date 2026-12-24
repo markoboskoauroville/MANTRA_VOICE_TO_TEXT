@@ -157,8 +157,11 @@ enum Adapters {
                     let words = googleWords($0), said = NumberSpaces.bursts(wav)      // v114: a pause between two numbers is a space
                     guard NumberSpaces.worth(words, said), ChirpAccounts.reserve(project, secs) else { return words }
                     var c = b["config"] as? [String: Any] ?? [:]; c["features"] = NumberSpaces.features
-                    let t0 = Date(), again = call(request(Chirp.address(project: project), headers: ["Authorization": "Bearer " + tok, "Content-Type": "application/json"],
-                                                          body: jsonBody(["config": c, "content": wav.base64EncodedString()])), timeout: Chirp.late(secs) + 1)
+                    let ask = request(Chirp.address(project: project), headers: ["Authorization": "Bearer " + tok, "Content-Type": "application/json"],
+                                      body: jsonBody(["config": c, "content": wav.base64EncodedString()]))
+                    // v115: a question that stands still is asked again on the other connection, as the first one is (seen 24.12.2026)
+                    let t0 = Date(), again = Chirp.race(after: Chirp.late(secs), good: { $0.status == 200 }, { call(ask, timeout: 8) },
+                                                        { ChirpAccounts.reserve(project, secs) ? call(ask, timeout: 5, on: Chirp.spare) : (0, Data(), [:], "no free minutes to ask twice") })
                     let apart = again.status == 200 ? NumberSpaces.spaced(words, NumberSpaces.numbers(again.data), said) : nil
                     appendLog(String(format: "numbers: asked for the pauses, %.1f s, %@", Date().timeIntervalSince(t0),
                                      apart == nil ? (again.status == 200 ? "other digits, left as heard" : "no answer (\(again.status)), left as heard") : apart == words ? "no space missing" : "spaces put in"))
