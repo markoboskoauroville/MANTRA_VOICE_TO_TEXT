@@ -42,6 +42,11 @@ enum Fallback {
         l.swapAt(i, was); return l
     }
 
+    /// 24.12.2026, on his word: the house's Whisper was retired (its models are on a backup disk). While its mark is there it is not asked.
+    static var earsRetired: Bool {
+        Ears.current == .server && FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.voice/ears.retired")
+    }
+
     static func family(_ s: EngineSpec) -> String { s.ring == .chirp || s.ring == .google ? "google" : s.ring?.rawValue ?? "this Mac" }
 
     /// the picked one, then one model of each other provider, then this Mac

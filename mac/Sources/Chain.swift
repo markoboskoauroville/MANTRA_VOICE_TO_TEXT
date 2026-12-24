@@ -47,7 +47,7 @@ enum Chain {
 
     /// v120: live dictation: the model picked, then the next provider (Fallback). Each attempt has a note of its own: a late one must not write into the winner's.
     private static func live(_ id: String, _ h: HearEngine, source: URL, wav: Data, seconds: Double, note: Hear.Note) -> Result<String, EngineError> {
-        let ids = Fallback.walk(id, order: Fallback.order) { Catalog.available($0) && Quota.canAfford($0, seconds: seconds) }
+        let ids = Fallback.walk(id, order: Fallback.order) { Catalog.available($0) && Quota.canAfford($0, seconds: seconds) && !($0.id == "whisper" && Fallback.earsRetired) }
         let t0 = Date(), lock = NSLock()
         var notes: [String: Hear.Note] = [:], moved: String?
         let o = Fallback.run(ids, limit: { Fallback.limit($0, seconds) }, stop: note.stop, said: { s in
