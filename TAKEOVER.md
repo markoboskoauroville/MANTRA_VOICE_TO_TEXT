@@ -1,6 +1,6 @@
 **Before a build:** run `python3 ~/Developer/DICTATION_FEATURES/tools/features_check.py vox` and build its MISSING rows; a new feature is written into `~/Developer/DICTATION_FEATURES/FEATURES.md` first, then built in both languages (Swift and Kotlin).
 
-**v121, 24.12.2026:** the live test of v120 found: the talk key did not stop a take whose last piece was falling back (the pieces had no share in the take's `Stop`), the block did not say which model goes on, and with every model dead all were asked twice. `Fallback.Stop.join`, `Chunker.stopper`, `Outcome.dead`.
+**v121, 24.12.2026:** INSTALLED 24.12.2026, self test green, NOT yet tried live: the X and the talk key on a real take with every model dead (private repo tools/vtf/live.py X, K). the live test of v120 found: the talk key did not stop a take whose last piece was falling back (the pieces had no share in the take's `Stop`), the block did not say which model goes on, and with every model dead all were asked twice. `Fallback.Stop.join`, `Chunker.stopper`, `Outcome.dead`.
 
 **v120, 24.12.2026: ANOTHER PROVIDER WHEN THE MODEL DOES NOT ANSWER, AND AN X ON THE BLOCK.** (Replaces v14's "same model, 10 times" for live dictation.)
 - What happened at 17:30: 12 of 13 pieces were written in about 1 s each, piece 3 came back empty, so the whole take (47 s) was sent to Chirp again and timed out every 34 s, six times in the log, until he restarted. Not a refused key: the same key answered before and after. Why Google stood still on that request is not known.
