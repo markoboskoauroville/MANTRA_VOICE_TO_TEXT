@@ -308,6 +308,7 @@ final class Stripe: NSObject {
         recorder.recording ? finish() : listen()
     }
 
+    var noticeUntil: Date?                                // v119: until then the ellipse shows the menu bar's text
     var goPending = false                                 // v58: the spoken Go is playing, the microphone is not open yet
 
     func listen() {
@@ -324,8 +325,15 @@ final class Stripe: NSObject {
                 do {      // v61 (Marko: "start immediately with go without any delay"): no silence before Go
                     Chime.go { [weak self] in
                         guard let self else { return }
+                        self.recorder.start { [weak self] ok in                 // v119: beside the main thread, given up after CaptureStart.limit
+                        guard let self else { return }
                         self.goPending = false
-                        guard self.recorder.start() else { Duck.up(force: true); self.say("the microphone did not start", Ink.red); return }
+                        guard ok else {
+                            self.say("the microphone did not start: press the key again", Ink.red)
+                            self.noticeUntil = Date().addingTimeInterval(5)
+                            return
+                        }
+                        self.noticeUntil = nil
                         appendLog("seq: mic open")
                         self.recorder.lost = { [weak self] why, secs, file in              // v116: never gone without a word
                             guard let self else { return }
@@ -340,6 +348,7 @@ final class Stripe: NSObject {
                         self.escape = HotKey(code: UInt32(kVK_Escape), id: 2) { [weak self] in self?.cancel() }
                         self.tick = Timer.scheduledTimer(withTimeInterval: 1.0 / 24, repeats: true) { [weak self] _ in self?.showListening() }
                         self.showListening()
+                        }
                     }
                 }
             }
@@ -1130,6 +1139,7 @@ if CommandLine.arguments.contains("--selftest") {
     for (name, ok) in SettingsFind.selfTests() { t("settings search: " + name, ok) }       // v91
     let keyLines = HotKey.lines(en: "F5", hr: "F6")        // v93: both keys, from the settings
     t("keys: both keys with language and engine", keyLines.count == 2 && keyLines[0].hasPrefix("F5 English: ") && keyLines[1].hasPrefix("F6 Croatian (hrvatski): ") && keyLines.allSatisfy { !$0.hasSuffix(": ") })
+    for (name, ok) in CaptureStart.selfTests() { t("microphone: " + name, ok) }       // v119
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in ChirpAccounts.selfTests() { t("chirp account: " + name, ok) }       // v104
     for (name, ok) in ModelRoad.selfTests() { t("model road: " + name, ok) }       // v104
@@ -1295,7 +1305,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--test-voice-live"), i + 1 < Co
     print("listener running:", v.running)
     RunLoop.main.run(until: Date().addingTimeInterval(1))
     let idle = CommandLine.arguments.contains("idle")       // idle: the listener alone, as when no take is recording
-    print("recorder started:", idle ? false : rec.start())
+    if !idle { rec.start { print("recorder started:", $0) } }
     RunLoop.main.run(until: Date().addingTimeInterval(secs))
     let b1 = v.buffers
     var file: URL?

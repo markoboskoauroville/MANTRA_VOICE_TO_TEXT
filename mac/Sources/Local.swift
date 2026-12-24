@@ -201,6 +201,11 @@ enum Duck {
         get { UserDefaults.standard.object(forKey: "duck") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "duck") }
     }
+    /// --selftest: speakers that are only a number, with a store of their own (never his speakers, never his settings)
+    static var testVolume: Float32?
+    private static let testStore = UserDefaults(suiteName: "vox-selftest-duck") ?? .standard
+    private static var store: UserDefaults { testVolume == nil ? .standard : testStore }
+    private static func note(_ s: String) { if testVolume == nil { appendLog(s) } }
     // the level to go back to, kept on disk too: a crash or a forced quit mid-take is put right at the next launch
     private static let savedKey = "duckSaved", deviceKey = "duckDevice"
 
@@ -209,6 +214,7 @@ enum Duck {
                                                                  mElement: kAudioObjectPropertyElementMain)
 
     static func defaultOutput() -> AudioDeviceID? {
+        if testVolume != nil { return 1 }
         var id = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -217,6 +223,7 @@ enum Duck {
     }
 
     static func volume(_ dev: AudioDeviceID) -> Float32? {
+        if let testVolume { return testVolume }
         var v = Float32(0), size = UInt32(MemoryLayout<Float32>.size)
         guard AudioObjectHasProperty(dev, &volumeAddress),
               AudioObjectGetPropertyData(dev, &volumeAddress, 0, nil, &size, &v) == noErr else { return nil }
@@ -224,13 +231,14 @@ enum Duck {
     }
 
     @discardableResult static func set(_ dev: AudioDeviceID, _ v: Float32) -> Bool {
+        if testVolume != nil { testVolume = v; return true }
         var settable: DarwinBoolean = false, x = v
         guard AudioObjectHasProperty(dev, &volumeAddress),
               AudioObjectIsPropertySettable(dev, &volumeAddress, &settable) == noErr, settable.boolValue else { return false }
         return AudioObjectSetPropertyData(dev, &volumeAddress, 0, nil, UInt32(MemoryLayout<Float32>.size), &x) == noErr
     }
 
-    static var ducked: Bool { UserDefaults.standard.object(forKey: savedKey) != nil }
+    static var ducked: Bool { store.object(forKey: savedKey) != nil }
 
     /// the take began listening: down to 6 % (never up: a quieter level stays as it is). A device without a volume
     /// (BlackHole, an aggregate) is left alone.
@@ -238,36 +246,36 @@ enum Duck {
         rampToken += 1
         hold = false
         if ducked {
-            set(AudioDeviceID(UserDefaults.standard.integer(forKey: deviceKey)), level)
+            set(AudioDeviceID(store.integer(forKey: deviceKey)), level)
             return
         }
-        guard enabled, let dev = defaultOutput(), let v = volume(dev) else { return }
-        UserDefaults.standard.set(v, forKey: savedKey)
-        UserDefaults.standard.set(Int(dev), forKey: deviceKey)
-        UserDefaults.standard.synchronize()
+        guard enabled || testVolume != nil, let dev = defaultOutput(), let v = volume(dev) else { return }
+        store.set(v, forKey: savedKey)
+        store.set(Int(dev), forKey: deviceKey)
+        store.synchronize()
         if v > level { set(dev, level) }
-        appendLog(String(format: "duck: speakers %.0f %% → %.0f %%", v * 100, min(v, level) * 100))
+        note(String(format: "duck: speakers %.0f %% → %.0f %%", v * 100, min(v, level) * 100))
     }
 
     /// listening is over (stop, pause, ✕, Esc, quit, or the launch after a crash): the level it had, on the device it had
     static func up(force: Bool = false) {
         guard !hold || force else { return }
-        let d = UserDefaults.standard
+        let d = store
         guard let v = d.object(forKey: savedKey) as? Float32 ?? (d.object(forKey: savedKey) as? Double).map({ Float32($0) }) else { return }
         let dev = AudioDeviceID(d.integer(forKey: deviceKey))
         d.removeObject(forKey: savedKey); d.removeObject(forKey: deviceKey); d.synchronize()
-        if set(dev, v) { appendLog(String(format: "duck: speakers back to %.0f %%", v * 100)) }
+        if set(dev, v) { note(String(format: "duck: speakers back to %.0f %%", v * 100)) }
     }
 
     static func rampUp(seconds: Double) {
         hold = false
-        let d = UserDefaults.standard
+        let d = store
         guard let v = d.object(forKey: savedKey) as? Float32 ?? (d.object(forKey: savedKey) as? Double).map({ Float32($0) }),
               d.object(forKey: deviceKey) != nil else { return }
         let dev = AudioDeviceID(d.integer(forKey: deviceKey))
         let current = volume(dev) ?? level
         let token = rampToken
-        appendLog("duck: ramp start")
+        note("duck: ramp start")
         for i in 1...20 {
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds * Double(i) / 20.0) {
                 guard rampToken == token else { return }
@@ -277,8 +285,8 @@ enum Duck {
                     d.removeObject(forKey: savedKey)
                     d.removeObject(forKey: deviceKey)
                     d.synchronize()
-                    appendLog(String(format: "duck: speakers back to %.0f %%", v * 100))
-                    appendLog("duck: ramp end")
+                    note(String(format: "duck: speakers back to %.0f %%", v * 100))
+                    note("duck: ramp end")
                 }
             }
         }

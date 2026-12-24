@@ -92,9 +92,11 @@ final class RecordingIndicator {
         let testing = testUntil.map { Date() < $0 } ?? false
         if testUntil != nil && !testing { endTest() }
         let taking = taking0 || (testing && testState == "recording")
-        let paused = paused0 || (testing && testState == "paused")
+        // v119: the microphone did not start: the ellipse says so for a few seconds, its bars still
+        let notice = stripe.map { !$0.recorder.recording && !$0.busy && ($0.noticeUntil.map { Date() < $0 } ?? false) } ?? false
+        let paused = paused0 || notice || (testing && testState == "paused")
         let working = working0 || (testing && testState == "transcribing")
-        mirror(working ? stripe?.statusLine : nil, model: stripe?.takeModel ?? "")          // v112: before show, so it comes up at its right size
+        mirror(working || notice ? stripe?.statusLine : nil, model: notice ? "" : stripe?.takeModel ?? "")          // v112: before show, so it comes up at its right size
         if taking {
             if !shown { show(taking0 ? "take" : "hook") }
             RecordingIndicator.lock.lock(); let db = RecordingIndicator.latest; RecordingIndicator.lock.unlock()
@@ -103,14 +105,14 @@ final class RecordingIndicator {
         } else if paused || working {
             if !shown {
                 show(paused ? "paused" : "transcribing")
-                if paused && !paused0 { view?.demoShape() }      // hook only: a take that was talking before the pause
+                if paused && !paused0 && !notice { view?.demoShape() }      // hook only: a take that was talking before the pause
             }
             view?.mode = paused ? 1 : 2          // 1: bars frozen and dimmed; 2: a quiet wave runs through the bars
             RecordingIndicator.live = false
             view?.take([])
         } else if shown { hide() }
         // paused is still the same take; while it is written down there is no word
-        let word = taking || paused ? RecordingIndicator.word(HearEngine.current.lang) : ""
+        let word = taking || (paused && !notice) ? RecordingIndicator.word(HearEngine.current.lang) : ""
         if let v = view, v.word != word {
             v.word = word
             if !word.isEmpty { appendLog("indicator: language \(word)") }
@@ -265,14 +267,16 @@ final class RecordingIndicator {
         guard s.canAddInput(input), s.canAddOutput(data) else { return }
         s.addInput(input); s.addOutput(data)
         RecordingIndicator.live = true
-        s.startRunning()
+        testQueue.async { s.startRunning() }
         testSession = s; testBands = mb
         testUntil = Date().addingTimeInterval(seconds)
         appendLog("indicator test: recording \(seconds) s screen \(screen.map(String.init) ?? "mouse")")
     }
 
+    private let testQueue = DispatchQueue(label: "vox.indicator.test")
     private func endTest() {
-        testSession?.stopRunning(); testSession = nil; testBands = nil; testUntil = nil; testScreen = nil; testState = "recording"
+        if let s = testSession { testQueue.async { s.stopRunning() } }
+        testSession = nil; testBands = nil; testUntil = nil; testScreen = nil; testState = "recording"
     }
 }
 

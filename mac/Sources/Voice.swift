@@ -83,6 +83,7 @@ final class VoiceCommands: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
     private var lastLoud = Date.distantPast
     private var waking = false
     private var commandPending = false        // on `queue`: the last word heard is the command
+    private let control = DispatchQueue(label: "vox.voice.session")       // v119: a start that hangs never holds `queue`, which the main thread waits for
     var running: Bool { session != nil }
 
     func start() {
@@ -98,7 +99,7 @@ final class VoiceCommands: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
         guard s.canAddInput(input), s.canAddOutput(out) else { return }
         s.addInput(input); s.addOutput(out)
         session = s
-        queue.async { s.startRunning() }
+        control.async { s.startRunning() }
         // a fresh task every 50 s while it is awake: the text does not pile up and the time limit is never met
         renew = Timer.scheduledTimer(withTimeInterval: 50, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -110,7 +111,7 @@ final class VoiceCommands: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
     func stop() {
         renew?.invalidate(); renew = nil
         sleep()
-        if let s = session { queue.async { s.stopRunning() } }
+        if let s = session { control.async { s.stopRunning() } }
         session = nil
     }
 
