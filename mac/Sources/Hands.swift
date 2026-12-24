@@ -61,6 +61,50 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
     let bands = MicBands()                 // v12: the same microphone in eleven bands, for the ellipse and the cut at pauses (MicBands.swift)
 
     func start() -> Bool {
+        bands.reset(); tries = 1
+        guard open() else { return false }
+        started = Date(); accumulated = 0; paused = false
+        TakeMark.set(true)
+        Chunker.shared.begin(HearEngine.current)            // v86: cut at pauses
+        return true
+    }
+
+    // v116 (VT1): A TAKE THAT DIES AT ITS START IS STARTED AGAIN. macOS sometimes ends the file output within 0.1 s of its start
+    // with -11805 "Cannot Record" (24.12.2026: 1 of 22 starts of v115; 13 to 24 in 100 in a bare copy of this recorder), and the
+    // error was ignored: the take was gone without a word. The same session never records after that, a new one does; its sound
+    // output (MicBands, the pieces) goes on all the while, so the dead session is kept feeding until the new one runs.
+    private var tries = 0
+    static let mostTries = 4, startSeconds = 2.0
+    /// the take is over and nobody asked for it (main thread)
+    var lost: ((String) -> Void)?
+    /// a test: the first n recordings of a take are not made, the same error comes 0.06 s later: defaults write com.mantra.voicetotext testTakeDies n
+    static var testDeaths: Int { UserDefaults.standard.integer(forKey: "testTakeDies") }
+    static func again(afterSeconds s: Double, tries: Int) -> Bool { s < startSeconds && tries < mostTries }
+
+    private func died(_ error: Error?) {
+        let e = error as NSError?, why = e.map { "\($0.code) \($0.localizedDescription)" } ?? "no error given", secs = elapsed
+        if Recorder.again(afterSeconds: secs, tries: tries) {
+            tries += 1
+            let old = session
+            let ok = open(replacing: old)
+            old?.stopRunning()
+            if ok {
+                Chunker.shared.fileIsShort()
+                if paused { output?.pauseRecording() }
+                appendLog(String(format: "microphone: the recording died %.2f s after its start (%@): started again, try %d", secs, why, tries))
+                return
+            }
+        }
+        appendLog(String(format: "microphone: the recording ended by itself after %.1f s (%@), try %d", secs, why, tries))
+        session?.stopRunning()
+        session = nil; output = nil; started = nil; paused = false
+        TakeMark.set(false)
+        Duck.up()
+        lost?(why)
+    }
+
+    /// a session of its own on the microphone, recording into `file`; `old` gives the sound until the new one runs
+    private func open(replacing old: AVCaptureSession? = nil) -> Bool {
         try? FileManager.default.removeItem(at: file)
         guard let dev = InputDevice.current(), let input = try? AVCaptureDeviceInput(device: dev) else { return false }
         let s = AVCaptureSession(), out = AVCaptureAudioFileOutput()
@@ -69,18 +113,24 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
         let data = AVCaptureAudioDataOutput()
         data.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32,
                               AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: true]
-        data.setSampleBufferDelegate(bands, queue: bands.queue)
-        bands.reset()
+        if old == nil { data.setSampleBufferDelegate(bands, queue: bands.queue) }
         if s.canAddOutput(data) { s.addOutput(data) }
         // the device's own rate (no rate given), mono, 24-bit, lossless
         out.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 24,
                              AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: true, AVLinearPCMIsNonInterleaved: false]
         s.startRunning()
-        out.startRecording(to: file, outputFileType: .aiff, recordingDelegate: self)
+        if let old {
+            old.outputs.compactMap { $0 as? AVCaptureAudioDataOutput }.forEach { $0.setSampleBufferDelegate(nil, queue: nil) }
+            data.setSampleBufferDelegate(bands, queue: bands.queue)
+        }
         session = s; output = out; deviceName = dev.localizedName
-        started = Date(); accumulated = 0; paused = false
-        TakeMark.set(true)
-        Chunker.shared.begin(HearEngine.current)            // v86: cut at pauses
+        if tries <= Recorder.testDeaths {
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.06) { [self] in
+                fileOutput(out, didFinishRecordingTo: file, from: [], error: NSError(domain: AVFoundationErrorDomain, code: -11805, userInfo: [NSLocalizedDescriptionKey: "test"]))
+            }
+            return true
+        }
+        out.startRecording(to: file, outputFileType: .aiff, recordingDelegate: self)
         return true
     }
 
@@ -113,6 +163,17 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
     }
 
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo url: URL, from connections: [AVCaptureConnection], error: Error?) {
+        if finished == nil {                      // nobody asked for the end (a stop asked meanwhile is answered below)
+            DispatchQueue.main.async { [self] in
+                guard output === self.output else { return }
+                if finished == nil { died(error) } else { ended(url) }
+            }
+            return
+        }
+        ended(url)
+    }
+
+    private func ended(_ url: URL) {
         session?.stopRunning()
         session = nil; self.output = nil
         TakeMark.set(false)

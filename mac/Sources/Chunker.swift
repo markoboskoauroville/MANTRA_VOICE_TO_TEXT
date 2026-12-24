@@ -56,6 +56,7 @@ final class Chunker {
     private var notes = Hear.Heard(result: .success(""))        // language, engine and route of the last piece
     private var active = false
     private var paused = false
+    private var short = false                   // v116: the recording began after the voice: the pieces are the whole take
     private var rate: Double = 0
     private var samples: [Float] = []           // since the last cut
     private var taken: [Float] = []             // before it, back to the first word: only for a change of language (VG1c)
@@ -77,8 +78,11 @@ final class Chunker {
 
     func begin(_ engine: HearEngine, force: Bool = false) {
         lock.lock(); defer { lock.unlock() }
-        reset(engine); active = force || Chunker.on; paused = false; rate = 0
+        reset(engine); active = force || Chunker.on; paused = false; short = false; rate = 0
     }
+
+    /// v116: the recording was started again, its first moment is only here: the take is written down from the pieces, also with no cut
+    func fileIsShort() { lock.lock(); short = true; lock.unlock() }
 
     /// nothing heard yet, in a folder of its own (lock held)
     private func reset(_ engine: HearEngine) {
@@ -281,10 +285,10 @@ final class Chunker {
         guard active, !closed else { return }
         closed = true
         defer { active = false; samples = []; taken = [] }
-        guard rate > 0, !samples.isEmpty, mode == .live || !pieces.isEmpty else { return }
+        guard rate > 0, !samples.isEmpty, mode == .live || short || !pieces.isEmpty else { return }
         if speechFrames == 0, !pieces.isEmpty { request?.cancel(); request = nil; return }                  // only quiet since the last cut: nothing to wait for
-        let short = Int(rate * 0.6) - samples.count                     // an engine refuses less than half a second
-        if mode != .live, short > 0 { samples += [Float](repeating: 0, count: short) }
+        let missing = Int(rate * 0.6) - samples.count                     // an engine refuses less than half a second
+        if mode != .live, missing > 0 { samples += [Float](repeating: 0, count: missing) }
         cut(at: samples.count, why: "the end")
     }
 
@@ -397,6 +401,15 @@ final class Chunker {
         let ends = cuts.map { s -> Double in at += s; return at.truncatingRemainder(dividingBy: 10) }
         out.append(("Croatian pieces of 15 to 40 s, each cut in the middle of a pause \(cuts.map { Int($0) })", Mode.of(HearEngine(id: "assemblyai", lang: "hr")) != .pieces || (cuts.count >= 3 && cuts.allSatisfy { $0 >= 15 && $0 <= 40 } && ends.allSatisfy { $0 > 9.5 && $0 < 9.95 })))
         c.discard()
+        for want in [0, 1] {                                         // v116: 3 s with no pause: only a restarted recording is sent as a piece
+            let c = Chunker(); var sent = 0
+            c.probe = { _ in sent += 1 }
+            c.begin(HearEngine(id: "groq_turbo", lang: "en"), force: true)
+            if want == 1 { c.fileIsShort() }
+            sound.withUnsafeBufferPointer { p in c.feed(p.baseAddress!, count: Int(3 * rate), stride: 1, rate: rate) }
+            c.close(); c.discard()
+            out.append(("a take with no cut, recording started again: \(want == 1): \(sent) pieces", sent == want))
+        }
         out.append(("AUTO and other engines are cut as before", Mode.of(HearEngine(id: "assemblyai", lang: "auto")) == .classic && Mode.of(HearEngine(id: "groq_turbo", lang: "en")) == .classic))
         // Chirp 3: 20 s with a pause of 0.6 s every 5 s: a cut in each pause, 0.2 s after the last word; off = as before
         let q = Chunker()

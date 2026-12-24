@@ -327,6 +327,13 @@ final class Stripe: NSObject {
                         self.goPending = false
                         guard self.recorder.start() else { Duck.up(force: true); self.say("the microphone did not start", Ink.red); return }
                         appendLog("seq: mic open")
+                        self.recorder.lost = { [weak self] why in              // v116: never gone without a word
+                            guard let self else { return }
+                            self.endListening()
+                            Chunker.shared.discard()
+                            self.say("the microphone stopped: press the key again", Ink.red)
+                            WaitAlarm.write(WaitAlarm.line(at: Date(), take: "-", model: HearEngine.current.title, audio: 0, waited: 0, what: "the recording ended by itself: " + why))
+                        }
                         Ears.warm()                                    // v28: the model is ready before the words arrive
                         self.loudest = -160
                         self.escape = HotKey(code: UInt32(kVK_Escape), id: 2) { [weak self] in self?.cancel() }
@@ -991,6 +998,8 @@ if CommandLine.arguments.contains("--selftest") {
     t("keys: the other language's key changes a take, its own ends it, AUTO is ended by both", Stripe.changes(take: "en", key: "hr")      // VG1c
         && Stripe.changes(take: "hr", key: "en") && !Stripe.changes(take: "en", key: "en") && !Stripe.changes(take: "hr", key: "hr")
         && !Stripe.changes(take: "auto", key: "en") && !Stripe.changes(take: "auto", key: "hr"))
+    t("microphone: a recording that dies at its start is started again, not one that dies later or for ever",      // v116
+        Recorder.again(afterSeconds: 0.1, tries: 1) && !Recorder.again(afterSeconds: 9, tries: 1) && !Recorder.again(afterSeconds: 0.5, tries: Recorder.mostTries))
     let src = "um so I think we should you know meet on Friday at the studio because the mixer needs to be fixed before the concert please"
     let good = "I think we should meet on Friday at the studio, because the mixer needs to be fixed before the concert, please."
     t("check: the same message styled is accepted", StyleChain.check(src, good) == nil)
