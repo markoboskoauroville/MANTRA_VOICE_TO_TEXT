@@ -263,7 +263,7 @@ enum Chirp {
         get { valid(UserDefaults.standard.string(forKey: "chirpRegion")) }
         set { UserDefaults.standard.set(newValue, forKey: "chirpRegion") }
     }
-    /// v99: each sentence is sent at its pause while he talks (Chunker, mode `sentences`); off = the whole take after release
+    /// v128: a piece every 20 s while he talks (Chunker, mode `clock`), never at a pause; off = the whole take after release
     static var whileTalking: Bool {
         get { UserDefaults.standard.object(forKey: "chirpWhileTalking") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "chirpWhileTalking") }

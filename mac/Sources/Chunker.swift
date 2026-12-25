@@ -11,6 +11,7 @@
 // correction, style, typing ONCE) is unchanged. A chunk that still fails after its retries: the whole recording is written down
 // the old way, and if that fails too the take goes to History with its audio and the chunk texts that did arrive.
 // The full recording is still made as before (Recorder's AIFF): the chunks never replace it.
+// v128, Chirp 3 alone: NOT cut at pauses. A piece goes out every 20 s by the clock, with 2 s of the one before (mode `clock`, ChunkJoin.swift).
 // Switch `cutAtPauses` (default on), `cutPauseSeconds` (1...5, default 2). Takes with no cut go exactly the old way.
 import Foundation
 import AVFoundation
@@ -29,23 +30,26 @@ final class Chunker {
     static let folder = Keys.folder.appendingPathComponent("chunks")
     static let longest: Double = 180            // a chunk with no pause at all is cut at its quietest moment after 3 minutes
 
-    struct Piece { let index: Int; let file: URL; let seconds: Double; var text: String?; var error: String?; var failedAt: Date?; var tookSecs: Double = 0; var live: LiveRequest? = nil }
+    struct Piece { let index: Int; let file: URL; let seconds: Double; var text: String?; var error: String?; var failedAt: Date?; var tookSecs: Double = 0; var live: LiveRequest? = nil
+        var laps = false, inWord = false, faint = false }        // v128: speech in the sound shared with the piece before; he was speaking at that cut; hardly any speech in it
 
     private let lock = NSLock()
     private let work = DispatchQueue(label: "vox-chunks")        // one chunk at a time, in order
     // v95: how a take is cut. `classic` = v86, one piece after the other at a long pause. AssemblyAI: `live` (English) sends every
     // moment as it is spoken and changes to a new request at a short pause, `pieces` (Croatian) sends each piece at its pause.
-    // v99, Chirp 3 (en, hr): `sentences` = a cut at every pause of 0.4 s once a piece is 3 s long, so at release only the last
-    // sentence is waited for. Google's own streaming was about 0.15 s faster still (22.12.2026) but needs gRPC; this is the same request as ever.
-    enum Mode { case classic, live, pieces, sentences
+    // v128, Chirp 3 in every language: `clock` (Marko, 25.12.2026: "I do not want you to cut at sentence and pauses ... I want you to cut every
+    // 20 seconds by time and overlap"). It replaces v99's `sentences`, a cut at every pause of 0.4 s.
+    enum Mode { case classic, live, pieces, clock
         static func of(_ h: HearEngine) -> Mode {
-            if h.id == "google_chirp" { return Chirp.whileTalking && h.lang != "auto" ? .sentences : .classic }
+            if h.id == "google_chirp" { return .clock }
             return !Live.on || h.id != "assemblyai" ? .classic : h.lang == "en" ? .live : h.lang == "hr" ? .pieces : .classic
         }
-        var after: Double { self == .live ? 60 : self == .sentences ? 3 : 15 }          // s before the first short pause may cut
-        var limit: Double { self == .live ? 110 : self == .sentences ? 50 : 40 }         // the live endpoint refuses 120 s, Chirp 60 s
-        var pause: Double { self == .sentences ? 0.4 : Chunker.shortPause }
+        var after: Double { self == .live ? 60 : 15 }          // s before the first short pause may cut
+        var limit: Double { self == .live ? 110 : 40 }         // the live endpoint refuses 120 s
     }
+    static let every = 20.0, overlap = 2.0                      // v128, measured 25.12.2026 (private repository, tools/vtf/vc20): 2 s is the shortest with whole words in it at every seam
+    /// the switch of the engine: Chirp has its own ("Chirp 3 while you talk"), the others "Cut at pauses"
+    static func wanted(_ h: HearEngine) -> Bool { h.id == "google_chirp" ? Chirp.whileTalking : on }
     static let shortPause = 0.3                                 // cut in its middle: 0.15 s of quiet on both sides
     /// how much of the end is not sent yet, so that a cut can still fall there
     static func hold(_ seconds: Double) -> Double { seconds < 58 ? 0 : seconds < 105 ? 0.15 : 2 }
@@ -60,6 +64,9 @@ final class Chunker {
     private var rate: Double = 0
     private var samples: [Float] = []           // since the last cut
     private var taken: [Float] = []             // before it, back to the first word: only for a change of language (VG1c)
+    private var lap = 0                         // v128: how many of `samples` the piece before has too
+    private var spoke: [Bool] = []              // the frames of the last 2 s: speech or not
+    private var laps = false, inWord = false    // at the last cut
     private var catching = false                // the voice so far is being cut again: fewer, longer pieces
     private var dir: URL?
     private var stopper = Fallback.Stop()       // v121: ends the wait of every piece of this take
@@ -80,7 +87,7 @@ final class Chunker {
 
     func begin(_ engine: HearEngine, force: Bool = false) {
         lock.lock(); defer { lock.unlock() }
-        reset(engine); active = force || Chunker.on; paused = false; short = false; rate = 0
+        reset(engine); active = force || Chunker.wanted(engine); paused = false; short = false; rate = 0
     }
 
     /// v116: the recording was started again, its first moment is only here: the take is written down from the pieces, also with no cut
@@ -89,6 +96,7 @@ final class Chunker {
     /// nothing heard yet, in a folder of its own (lock held)
     private func reset(_ engine: HearEngine) {
         samples = []; taken = []; pieces = []; hear = engine; frame = []
+        lap = 0; spoke = []; laps = false; inWord = false
         floorDB = -60; silentFrames = 0; speechFrames = 0; silenceStartSample = 0; frameDBs = []; cutsLog = []
         stopper.pull(); stopper = Fallback.Stop(); closedAt = .distantFuture
         request?.cancel(); request = nil; asked = false; sent = 0; closed = false; running = DispatchGroup(); mode = Mode.of(engine); notes = Hear.Heard(result: .success(""))
@@ -171,11 +179,15 @@ final class Chunker {
             if silentFrames == 0 { silenceStartSample = samples.count - frame.count }
             silentFrames += 1
         }
+        if mode == .clock {                                     // v128: by the clock alone, whatever is said or not said
+            spoke.append(db > threshold); if spoke.count > Int(Chunker.overlap / 0.02) { spoke.removeFirst() }
+            if Double(samples.count - lap) / rate >= Chunker.every { cut(at: samples.count, why: "20 s by the clock") }
+            return
+        }
         if mode != .classic {
             let secs = Double(samples.count) / rate
-            let heard = mode != .sentences || Double(speechFrames) * 0.02 >= 0.4          // a piece of quiet alone is not sent
-            if heard, secs >= max(mode.after, catching ? 30 : 0), Double(silentFrames) * 0.02 >= mode.pause {
-                cut(at: samples.count - Int(rate * mode.pause / 2), why: "short pause")
+            if secs >= max(mode.after, catching ? 30 : 0), Double(silentFrames) * 0.02 >= Chunker.shortPause {
+                cut(at: samples.count - Int(rate * Chunker.shortPause / 2), why: "short pause")
             } else if secs >= mode.limit {                      // no pause: the quietest frame of the last 2 s
                 let last = Array(frameDBs.suffix(95)), qi = last.indices.min(by: { last[$0] < last[$1] }) ?? 0
                 cut(at: samples.count - (last.count - 1 - qi) * Int(rate * 0.02), why: "no pause")
@@ -208,12 +220,18 @@ final class Chunker {
             request?.finish()
         }
         let part = Array(samples[0..<end])
-        samples.removeFirst(end); taken += part
+        let keep = mode == .clock ? min(end, Int(Chunker.overlap * rate)) : 0          // v128: the next piece begins with the last 2 s of this one
+        samples.removeFirst(end - keep); taken += part.dropLast(keep)
+        let words = speechFrames, before = (laps, inWord)
+        lap = keep; laps = spoke.contains(true); inWord = spoke.suffix(5).contains(true)
+        if mode == .clock, words == 0 {                         // 20 s of quiet: nothing to write down, Chirp invents words for it
+            cutsLog.append(String(format: "%.1f s of quiet, not sent", Double(part.count) / rate)); silentFrames = 0; return
+        }
         speechFrames = 0; silentFrames = 0; silenceStartSample = 0
         let idx = pieces.count + 1
         let url = d.appendingPathComponent(String(format: "chunk-%02d.wav", idx))
         let secs = Double(part.count) / rate
-        pieces.append(Piece(index: idx, file: url, seconds: secs, live: request))
+        pieces.append(Piece(index: idx, file: url, seconds: secs, live: request, laps: before.0, inWord: before.1, faint: mode == .clock && Double(words) * 0.02 < 0.4))
         let q = request; request = nil; asked = false; sent = 0
         cutsLog.append(String(format: "chunk %d: %.1f s (%@)", idx, secs, why))
         let r = rate
@@ -289,7 +307,7 @@ final class Chunker {
         guard active, !closed else { return }
         closed = true; closedAt = Date()
         defer { active = false; samples = []; taken = [] }
-        guard rate > 0, !samples.isEmpty, mode == .live || short || !pieces.isEmpty else { return }
+        guard rate > 0, !samples.isEmpty, mode == .live || short || !pieces.isEmpty || !taken.isEmpty else { return }
         if speechFrames == 0, !pieces.isEmpty { request?.cancel(); request = nil; return }                  // only quiet since the last cut: nothing to wait for
         let missing = Int(rate * 0.6) - samples.count                     // an engine refuses less than half a second
         if mode != .live, missing > 0 { samples += [Float](repeating: 0, count: missing) }
@@ -305,7 +323,8 @@ final class Chunker {
         while group.wait(timeout: .now() + 0.1) == .timedOut { if stop?.pulled == true { break } }      // every piece (v120: or Stop)
         lock.lock()
         guard dir == d0 else { lock.unlock(); return nil }           // v120: stopped, and the next take has begun
-        var list = pieces; pieces = []; dir = nil; lock.unlock()      // taken once: never the text of the next take
+        var list = pieces; pieces = []; dir = nil; let byClock = mode == .clock; lock.unlock()      // taken once: never the text of the next take
+        for i in list.indices where list[i].text == nil && list[i].faint { list[i].text = ""; list[i].error = nil }      // v128: hardly a sound in it, no words found: not a failure
         // v121: no model answered after he had ended the take = not asked all over again; one that failed earlier is tried once more
         var dead = list.contains { $0.error?.hasPrefix(Fallback.none) == true && ($0.failedAt ?? ended) >= ended }
         for i in list.indices where list[i].text == nil && !dead && stop?.pulled != true && FileManager.default.fileExists(atPath: list[i].file.path) {
@@ -317,7 +336,7 @@ final class Chunker {
         }
         let failed = list.filter { $0.text == nil }.map(\.index)
         let parts = list.compactMap { $0.text?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        let joined = parts.joined(separator: " ")
+        let joined = byClock ? ChunkJoin.all(list.map { ($0.text, $0.laps, $0.inWord) }) : parts.joined(separator: " ")
         lock.lock(); let log = cutsLog, n = notes; lock.unlock()
         appendLog("chunks: \(list.count) pieces, " + (failed.isEmpty ? "all written down" : "not written down: \(failed)") + " · " + log.joined(separator: "; "))
         work.async { try? FileManager.default.removeItem(at: d) }        // the whole recording is in History
@@ -355,7 +374,7 @@ final class Chunker {
         let out = c.collect()
         let chunked = Date().timeIntervalSince(stop)
         for l in out?.log ?? [] { print("  " + l) }
-        print(String(format: "CUT AT PAUSES: %.2f s from stop to text (%d pieces%@)", chunked, out?.chunks ?? 0, (out?.failed.isEmpty ?? true) ? "" : ", failed \(out!.failed)"))
+        print(String(format: "IN PIECES: %.2f s from stop to text (%d pieces%@)", chunked, out?.chunks ?? 0, (out?.failed.isEmpty ?? true) ? "" : ", failed \(out!.failed)"))
         print("  text: " + (out?.text ?? out?.partial ?? "(no cut: the old way)"))
         for (n, p) in (out?.parts ?? []).enumerated() { print("  piece \(n + 1): " + p) }
         if only { return out?.text == nil ? 1 : 0 }
@@ -420,24 +439,26 @@ final class Chunker {
             out.append(("a take with no cut, recording started again: \(want == 1): \(sent) pieces", sent == want))
         }
         out.append(("AUTO and other engines are cut as before", Mode.of(HearEngine(id: "assemblyai", lang: "auto")) == .classic && Mode.of(HearEngine(id: "groq_turbo", lang: "en")) == .classic))
-        // Chirp 3: 20 s with a pause of 0.6 s every 5 s: a cut in each pause, 0.2 s after the last word; off = as before
-        let q = Chunker()
-        var parts: [Double] = []
-        q.probe = { parts.append($0) }
-        q.begin(HearEngine(id: "google_chirp", lang: "hr"), force: true)
-        q.mode = .sentences
-        let talk = (0..<Int(19.4 * rate)).map { i -> Float in
-            (Double(i) / rate).truncatingRemainder(dividingBy: 5) > 4.4 ? Float.random(in: -0.0005...0.0005) : Float(sin(Double(i) * 0.2)) * 0.3 }
-        talk.withUnsafeBufferPointer { p in for i in stride(from: 0, to: talk.count, by: 512) { q.feed(p.baseAddress! + i, count: min(512, talk.count - i), stride: 1, rate: rate) } }
-        q.close()
-        var sum = 0.0
-        let where_ = parts.map { s -> Double in sum += s; return sum }
-        out.append(("Chirp 3: a piece for each sentence, cut in the pause, nothing lost \(where_.map { ($0 * 10).rounded() / 10 })",
-                    parts.count == 4 && where_.dropLast().allSatisfy { let r = $0.truncatingRemainder(dividingBy: 5); return r > 4.5 && r < 4.75 } && abs(sum - 19.4) < 0.05))
-        q.discard()
+        // v128, Chirp 3: 65 s with a pause of 0.6 s every 5 s: a piece every 20 s by the clock, 2 s of the one before in each, no cut at a pause
+        func talk(_ secs: Double, quiet: ClosedRange<Double> = -1 ... -1) -> [Float] {
+            (0..<Int(secs * rate)).map { i in
+                let t = Double(i) / rate
+                return t.truncatingRemainder(dividingBy: 5) > 4.4 || quiet.contains(t) ? Float.random(in: -0.0005...0.0005) : Float(sin(Double(i) * 0.2)) * 0.3 }
+        }
+        func pieces(_ lang: String, _ s: [Float]) -> [Double] {
+            let q = Chunker(); var out: [Double] = []
+            q.probe = { out.append(($0 * 10).rounded() / 10) }
+            q.begin(HearEngine(id: "google_chirp", lang: lang), force: true)
+            s.withUnsafeBufferPointer { p in for i in stride(from: 0, to: s.count, by: 512) { q.feed(p.baseAddress! + i, count: min(512, s.count - i), stride: 1, rate: rate) } }
+            q.close(); q.discard(); return out
+        }
+        let long = talk(65), by = ["en", "hr", "auto"].map { pieces($0, long) }
+        out.append(("Chirp 3: a piece every 20 s by the clock, 2 s of it heard twice, in every language \(by[0])", by.allSatisfy { $0 == [20, 22, 22, 7] }))
+        out.append(("Chirp 3: under 20 s nothing is cut, 20 s of quiet are not sent", pieces("en", talk(19.4)).isEmpty && pieces("en", talk(65, quiet: 20...40.5)) == [20, 22, 7]))
+        out += ChunkJoin.selfTests()
         // VG1c: 40 s of Chirp English, then the Croatian key, then 19.4 s more: every second is sent in Croatian, no old word stays
         let m = Chunker()
-        parts = []; sum = 0
+        var parts: [Double] = []
         m.probe = { parts.append($0) }
         m.begin(HearEngine(id: "google_chirp", lang: "en"), force: true)
         func speak(_ s: ArraySlice<Float>) { Array(s).withUnsafeBufferPointer { p in for i in stride(from: 0, to: p.count, by: 512) { m.feed(p.baseAddress! + i, count: min(512, p.count - i), stride: 1, rate: rate) } } }
@@ -450,13 +471,13 @@ final class Chunker {
             m.send(1, [Float](repeating: 0, count: 16000), rate: rate, url: oldFile, engine: HearEngine(id: "google_chirp", lang: "en"), live: nil)
             out.append(("a piece of the old language is not sent any more", !FileManager.default.fileExists(atPath: oldFile.path)))
         }
-        speak(talk[...])
+        speak(talk(19.4)[...])
         m.close()
         let total = parts.reduce(0, +), clean = m.pieces.allSatisfy { $0.text == nil && $0.file != oldFile }
         out.append(("a language changed in mid take: all of it is sent again in the new one, no old word stays \(before) then \(parts.map { Int($0) })",
-                    !Chirp.whileTalking || (before >= 3 && m.hear?.lang == "hr" && clean && abs(total - 59.4) < 0.1 && parts.allSatisfy { $0 <= 50 })))
+                    before == 2 && m.hear?.lang == "hr" && clean && abs(total - 59.4 - 2 * Double(parts.count - 1)) < 0.1 && parts.count == 3))
         m.discard()
-        out.append(("Chirp 3 switch: on = sentences for en and hr, AUTO and off = as before", ["en", "hr", "auto"].map { Mode.of(HearEngine(id: "google_chirp", lang: $0)) } == (Chirp.whileTalking ? [.sentences, .sentences, .classic] : [.classic, .classic, .classic])))
+        out.append(("Chirp 3 is never cut at a pause, in no language", ["en", "hr", "auto"].allSatisfy { Mode.of(HearEngine(id: "google_chirp", lang: $0)) == .clock }))
         let l = Stages.lines([Stages.Take(lang: "en", engine: "assemblyai", closing: 100, words: 400, text: 50, typing: 50)])
         out.append(("the statistics say the time from release to typed", l.count == 1 && l[0].hasPrefix("English, release to typed: 0.6 s")))
         out.append(("Gemini Transcribe 1 is first in every list and the default", ["en", "hr", "auto"].allSatisfy { Catalog.menuOrder($0).first == Catalog.main && Catalog.order($0).first == Catalog.main } && Catalog.ranked().first == Catalog.main && Catalog.main == "google_transcribe"))
