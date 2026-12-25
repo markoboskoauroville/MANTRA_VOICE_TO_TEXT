@@ -81,6 +81,7 @@ final class Stripe: NSObject {
         RecordingIndicator.shared.start(self)   // v62: the small ellipse with a spectrum at the bottom while recording
         MenuDisplay.shared.setup(self)    // v33: the display in the menu bar, when ⚙ says so
         TypingSuggest.shared.setup(self)  // v51: suggestions while he types in any app (Option+Space takes the first)
+        Typer.onHold = { [weak self] in self?.say("waiting: Claude has the screen, your text comes after it", Ink.amber) }      // v123
         TextTarget.shared.start()         // v28: the last text box he clicked or focused, for typing and for STYLE
 
         // Typing into other apps needs Accessibility; macOS asks him once.
@@ -340,6 +341,7 @@ final class Stripe: NSObject {
                         }
                         self.noticeUntil = nil
                         appendLog("seq: mic open")
+                        TextTarget.shared.lookForTake()                       // v123
                         self.recorder.lost = { [weak self] why, secs, file in              // v116: never gone without a word
                             guard let self else { return }
                             self.endListening()
@@ -363,6 +365,7 @@ final class Stripe: NSObject {
     // 24 times a second: his voice in the bars, the clock and the ear above
     func showListening() {
         guard recorder.recording else { return }
+        GuardHold.glance()                                    // v123
         let db = recorder.peakDB
         if let db { loudest = max(loudest, db) }
         statusLine.meterDB = recorder.levelDB ?? StatusLine.meterFloor          // v28: the display's hairline meter
@@ -413,6 +416,7 @@ final class Stripe: NSObject {
         let t = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.spinFrame += 1
+            GuardHold.glance()                                // v123
             self.statusLine.stringValue = Stripe.barLine(self.statusText, spin: self.spinFrame)
         }
         RunLoop.main.add(t, forMode: .common)               // it turns while a menu is open too
@@ -466,6 +470,7 @@ final class Stripe: NSObject {
 
     func finish() {
         releasedAt = Date()
+        TextTarget.shared.lookForTake()                       // v123: the box he is in when the take is released
         let secs = recorder.elapsed
         endListening(restore: false)
         Duck.hold = true
@@ -630,7 +635,7 @@ final class Stripe: NSObject {
                 Typer.insert(final) { landing in
                     func ms(_ a: Date, _ b: Date) -> Int { Int(b.timeIntervalSince(a) * 1000) }
                     let now = Date(), inBox = landing == .pasted && Writer.pastedAt > textAt ? Writer.pastedAt : now
-                    if landing != .nowhere { Stages.add(Stages.Take(lang: hear.lang, engine: hear.id, closing: ms(released, closedAt), words: ms(closedAt, wordsAt), text: ms(wordsAt, textAt), typing: ms(textAt, inBox)), after: ms(inBox, now)) }
+                    if landing != .nowhere, !Typer.held { Stages.add(Stages.Take(lang: hear.lang, engine: hear.id, closing: ms(released, closedAt), words: ms(closedAt, wordsAt), text: ms(wordsAt, textAt), typing: ms(textAt, inBox)), after: ms(inBox, now)) }
                     History.mark(entry.id, landed: landing == .typed ? "typed" : landing == .pasted ? "pasted" : "did not land")
                     if self.settings?.window.isVisible == true { self.settings?.history.reload() }
                     if landing == .nowhere { self.notLanded("\(n) words did not land"); return }
@@ -1173,6 +1178,7 @@ if CommandLine.arguments.contains("--selftest") {
     for (name, ok) in Chunker.selfTests() { t("hearing: " + name, ok) }       // v95
     for (name, ok) in ChirpAccounts.selfTests() { t("chirp account: " + name, ok) }       // v104
     for (name, ok) in ModelRoad.selfTests() { t("model road: " + name, ok) }       // v104
+    for (name, ok) in GuardHold.selfTests() { t("guard: " + name, ok) }       // v123
     for (name, ok) in LostNote.selfTests() { t("note: " + name, ok) }       // v107
     for (name, ok) in TextTarget.aimTests() { t("where a take goes: " + name, ok) }       // v107
     for (name, ok) in Chirp.selfTests() { t("chirp: " + name, ok) }       // v98

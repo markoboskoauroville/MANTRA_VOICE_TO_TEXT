@@ -46,6 +46,8 @@ jobs:
         run: bash .github/ci/mic_start.sh
       - name: Another provider when a model does not answer, an X to stop (v120)
         run: bash .github/ci/fallback.sh
+      - name: A take waits while the Macro Recorder has the screen (v123)
+        run: bash .github/ci/guard_hold.sh
       - name: Build
         working-directory: mac
         run: WHISPER="$RUNNER_TEMP/whisper.cpp" SIGN=- NO_INSTALL=1 ./build.sh --no-publish

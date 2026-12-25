@@ -333,16 +333,32 @@ enum Typer {
     /// Accessibility, else pasted into it brought to the front, else nowhere (COPY). `done` on the main thread.
     /// v47: takes being typed right now (a build's quit waits for them: on 17.11.2026 a quit between the words and the typing lost a take)
     static var inserting = 0
+    /// v123: one take after the other, so two that waited for the same lock go in in their order
+    static let queue = DispatchQueue(label: "typer", qos: .userInitiated)
+    static var held = false                      // the last take waited for a lock: its time is not a typing time
+    static var onHold: (() -> Void)?
     static func insert(_ text: String, _ whenDone: @escaping (Landing) -> Void) {
         inserting += 1
         let done: (Landing) -> Void = { l in inserting -= 1; whenDone(l) }
-        DispatchQueue.global(qos: .userInitiated).async {
-            guard let b = TextTarget.shared.resolveForTyping() else {
+        queue.async {
+            GuardHold.glance()
+            var target: TextTarget.Box?
+            let wait = GuardHold.recent && (GuardHold.standing || !GuardHold.marked)
+            if wait {
+                target = GuardHold.box
+                appendLog("hold: the Macro Recorder has the screen, the text waits for \(target.map { "\($0.app) \($0.role)" } ?? "no box")")
+                DispatchQueue.main.async { onHold?() }
+                let t = Date(), free = GuardHold.waitUntilFree()
+                appendLog(String(format: "hold: %@ after %.1f s", free ? "the Mac is his again" : "given up", Date().timeIntervalSince(t)))
+                if !free || target.map({ TextTarget.role($0.element) == "?" }) == true { target = nil }
+            } else { target = TextTarget.shared.resolveForTyping() }
+            DispatchQueue.main.async { held = wait }
+            guard let b = target else {
                 appendLog("typing: nowhere: the note")
                 DispatchQueue.main.async { done(.nowhere) }
                 return
             }
-            let l = Writer.insert(text, into: b)
+            let l = Writer.insert(text, into: b, afterLock: wait)
             DispatchQueue.main.async {
                 if l != .nowhere { lastField = b.element }
                 done(l)

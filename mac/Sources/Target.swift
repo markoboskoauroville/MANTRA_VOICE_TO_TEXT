@@ -48,7 +48,27 @@ final class TextTarget {
     private var started = false
 
     var last: Box? { lock.lock(); defer { lock.unlock() }; return _last }
+    // v123: where the take goes when a lock takes the screen: the box (nil = none was focused) at its start and at its release
+    private var snap: (box: Box?, at: Date)?
+    static func newer(lastAt: Date, snapAt: Date) -> Bool { lastAt > snapAt }
+    /// his box as last seen while no lock stood
+    func hisBox() -> Box? {
+        lock.lock(); defer { lock.unlock() }
+        guard let s = snap else { return _last }
+        if let l = _last, TextTarget.newer(lastAt: l.at, snapAt: s.at) { return l }
+        return s.box
+    }
+    /// a take starts or is released: the box he is in now (off the main thread; not while a lock stands)
+    func lookForTake() {
+        queue.async { [self] in
+            guard !GuardHold.marked else { return }
+            let b = resolveForTyping(quiet: true)
+            guard !GuardHold.marked else { return }
+            lock.lock(); snap = (b, Date()); lock.unlock()
+        }
+    }
     private func remember(_ b: Box) {
+        if GuardHold.standing { return }                     // v123: the box in front is the job's, not his
         lock.lock()
         let changed = _last.map { !CFEqual($0.element, b.element) } ?? true
         _last = b
@@ -231,7 +251,7 @@ final class TextTarget {
     }
 
     /// the box a take is written into, nil = nowhere (called off the main thread)
-    func resolveForTyping() -> Box? {
+    func resolveForTyping(quiet: Bool = false) -> Box? {
         let front = NSWorkspace.shared.frontmostApplication
         let frontPid = front?.processIdentifier ?? 0
         let ours = frontPid == own || front?.bundleIdentifier == SettingsWeb.browserID
@@ -255,7 +275,7 @@ final class TextTarget {
         let same = b?.pid == frontPid
         let visible = !ours && same && (b.map { TextTarget.seen($0) } ?? false)
         let to = TextTarget.aim(focus: focus, ownInFront: ours, remembered: b != nil, sameApp: same, seen: visible)
-        appendLog("typing: no box focused in \(front?.localizedName ?? "?") (focus: \(role)); last box: \(b?.app ?? "none")\(visible ? ", on screen" : "") -> \(to)")
+        if !quiet { appendLog("typing: no box focused in \(front?.localizedName ?? "?") (focus: \(role)); last box: \(b?.app ?? "none")\(visible ? ", on screen" : "") -> \(to)") }
         return to == .remembered ? b : nil
     }
 
@@ -283,18 +303,28 @@ enum Writer {
     static func value(_ el: AXUIElement) -> String? { TextTarget.attr(el, kAXValueAttribute) as? String }
 
     /// the box's app in front and the box focused, so keys (⌘V, ⌘A, ⌘C) go there; false when that could not be made sure
-    static func focus(_ el: AXUIElement) -> Bool {
+    /// strict (v123, after a lock): only true when this very box has the focus
+    static func focus(_ el: AXUIElement, strict: Bool = false) -> Bool {
         let p = TextTarget.pid(el)
         guard let app = NSRunningApplication(processIdentifier: p) else { return false }
         if NSWorkspace.shared.frontmostApplication?.processIdentifier != p {
             _ = app.activate(options: [])          // NSRunningApplication may be asked from any thread
             for _ in 0..<10 where NSWorkspace.shared.frontmostApplication?.processIdentifier != p { usleep(50_000) }
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier != p {      // v123: macOS may refuse one app bringing another
+                AXUIElementSetAttributeValue(AXUIElementCreateApplication(p), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+                for _ in 0..<10 where NSWorkspace.shared.frontmostApplication?.processIdentifier != p { usleep(50_000) }
+            }
         }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == p else { appendLog("target: \(app.localizedName ?? "") did not come to the front"); return false }
         if let w = TextTarget.element(TextTarget.attr(el, kAXWindowAttribute)) { AXUIElementPerformAction(w, kAXRaiseAction as CFString) }
         AXUIElementSetAttributeValue(el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         usleep(80_000)
         if isFocused(el) { return true }
+        if strict {
+            for _ in 0..<8 { usleep(60_000); if isFocused(el) { return true } }
+            appendLog("target: \(app.localizedName ?? "") is in front, his box did not take the focus")
+            return false
+        }
         // a real click at the box's centre, only when Settings allows it and the click lands on this very box
         guard Prefs.clickToFocus, let f = TextTarget.frame(el), f.width > 4, f.height > 4 else { return true }
         let c = CGPoint(x: f.midX, y: f.midY)
@@ -355,8 +385,8 @@ enum Writer {
     /// v98: when ⌘V was last pressed: that is when the text is in the box, not when the clipboard is his again (Stages)
     static var pastedAt = Date.distantPast
     /// the text pasted where the box's caret or selection is (selectAll: the whole box first); false when keys could not go there
-    static func paste(_ text: String, into el: AXUIElement, selectAll: Bool) -> Bool {
-        guard Prefs.pasteFallback, focus(el) else { return false }
+    static func paste(_ text: String, into el: AXUIElement, selectAll: Bool, strict: Bool = false) -> Bool {
+        guard Prefs.pasteFallback, focus(el, strict: strict) else { return false }
         return withClipboard(text) { () -> Bool in
             if selectAll { guard keys(el, kVK_ANSI_A) else { return false }; usleep(80_000) }
             guard keys(el, kVK_ANSI_V) else { return false }
@@ -430,7 +460,7 @@ enum Writer {
     // UNDID THE TAKE HE HAD JUST DICTATED, then pasted, read back again, and pressed ⌘Z a second time. Now: NEVER AN UNDO,
     // never a delete. The selection is collapsed, the take goes in ONCE (web boxes: one paste; native boxes: Accessibility,
     // a paste only when the box visibly did not change), and a read-back that looks wrong is only written in the log.
-    static func insert(_ typed: String, into b: TextTarget.Box) -> Landing {
+    static func insert(_ typed: String, into b: TextTarget.Box, afterLock: Bool = false) -> Landing {
         let el = b.element
         var text = typed
         AXUIElementSetMessagingTimeout(el, 0.6)
@@ -478,7 +508,19 @@ enum Writer {
             // A box that cannot be read at all is believed (a paste on top would write it twice).
             if before == nil && value(el) == nil { appendLog("typing: Accessibility into \(b.app) \(b.role) (cannot be read back)"); return .typed }
         }
-        guard paste(text, into: el, selectAll: false) else {
+        // v123: a lock of the Macro Recorder swallows ⌘V. One that comes on just now: wait for its end, look into the box, once more
+        var landed = false, strict = afterLock
+        for _ in 0..<4 {
+            let sent = paste(text, into: el, selectAll: false, strict: strict)
+            if sent ? !GuardHold.fell(on: pastedAt) : !GuardHold.standing { landed = sent; break }
+            appendLog("hold: a lock came on during the paste into \(b.app)")
+            strict = true
+            guard GuardHold.waitUntilFree() else { break }
+            guard sent else { continue }
+            if changed() { landed = true; break }
+            if isTerminal(el) || value(el) == nil { break }           // cannot be known: the note, never a second time
+        }
+        guard landed else {
             appendLog("typing: \(b.app) \(b.role) took no writing and could not be brought to the front: COPY")
             return .nowhere
         }
