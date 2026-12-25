@@ -384,11 +384,14 @@ enum Writer {
 
     /// v98: when ⌘V was last pressed: that is when the text is in the box, not when the clipboard is his again (Stages)
     static var pastedAt = Date.distantPast
+    /// v125: the last paste sent no key, because a lock had just begun
+    static var keptBack = false
     /// the text pasted where the box's caret or selection is (selectAll: the whole box first); false when keys could not go there
     static func paste(_ text: String, into el: AXUIElement, selectAll: Bool, strict: Bool = false) -> Bool {
         guard Prefs.pasteFallback, focus(el, strict: strict) else { return false }
         return withClipboard(text) { () -> Bool in
             if selectAll { guard keys(el, kVK_ANSI_A) else { return false }; usleep(80_000) }
+            if GuardHold.blocksKeysNow() { keptBack = true; return false }          // v125: a key sent into a lock is lost, or replayed later
             guard keys(el, kVK_ANSI_V) else { return false }
             pastedAt = Date()
             usleep(600_000)                    // the app reads the clipboard on its own time (Electron later than AppKit)
@@ -511,8 +514,9 @@ enum Writer {
         // v123: a lock of the Macro Recorder swallows ⌘V. One that comes on just now: wait for its end, look into the box, once more
         var landed = false, strict = afterLock
         for _ in 0..<4 {
+            keptBack = false
             let sent = paste(text, into: el, selectAll: false, strict: strict)
-            if sent ? !GuardHold.fell(on: pastedAt) : !GuardHold.standing { landed = sent; break }
+            if sent ? !GuardHold.fell(on: pastedAt) : !(keptBack || GuardHold.standing) { landed = sent; break }
             appendLog("hold: a lock came on during the paste into \(b.app)")
             strict = true
             DispatchQueue.main.async { Typer.held = true; Typer.onHold?() }      // v124: this wait is no typing time either

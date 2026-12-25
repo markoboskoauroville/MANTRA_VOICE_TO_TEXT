@@ -1,5 +1,13 @@
 **Before a build:** run `python3 ~/Developer/DICTATION_FEATURES/tools/features_check.py vox` and build its MISSING rows; a new feature is written into `~/Developer/DICTATION_FEATURES/FEATURES.md` first, then built in both languages (Swift and Kotlin).
 
+**VG2, v123 to v125, 25.12.2026: A TAKE WAITS WHILE THE MACRO RECORDER HAS THE SCREEN, THEN GOES INTO HIS OWN BOX.** Marko, 24.12.2026: "my transcription should wait in a queue until this stops and then paste it."
+- `GuardHold.swift`: the lock's marker file `~/.mantra_macro/lock_held` is looked at on the timers of a running take (one stat); only when it is there is 127.0.0.1:8829/status asked. A paused lock, one that passes keys, TAKE OVER and an old marker do not hold.
+- His box = the last one seen before the lock (`TextTarget.hisBox`; nothing is remembered while a lock stands). `Typer.insert` waits until the lock is off and his app was given back (0.9 s without a break), at most 330 s, then the note with Copy.
+- Right before the paste key the Macro Recorder is asked (v125, 3 to 5 ms): its marker file comes later than its key filter; on v124 one key fell into that gap (case c in iTerm), was lost, and the guard replayed it into iTerm at its end.
+- A paste whose key fell together with the start of a lock is looked at again after it, never believed; in a terminal, where that cannot be known, the note is shown. After a lock the box must really have the focus, else the note.
+- Log lines `hold: ...`. The guard itself still begins while he speaks: queue item VG3.
+- Check: `.github/ci/guard_hold.sh`, --selftest "guard: ..."; live: private repo tools/vtf/guard_check.sh, table in tools/vtf/vg2/RESULT.md.
+
 **VTG1, v122, 24.12.2026: GEMINI TRANSCRIBE 1 IS THE MAIN MODEL, CHIRP 3 STAYS IN THE LIST.** Marko: "Don't use chirp. Use the most more advanced model"; "Yes, I accept that. If this model works for free then let's use it" (that = Google may use what its free tier hears).
 - Model `gemini-transcribe-1` (Google, 10.12.2026; replaces gemini-3.5-transcribe), `Adapters.googleTranscribe`: POST generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1:generateContent, audio inline, `generationConfig.audioTranscriptionConfig` {languageCodes, customVocabulary}.
 - Keys: ring `geminiFree` = the Gemini keys whose fingerprint is in `defaults read com.mantra.voicetotext geminiFreeKeys`. None named = not sent, the next provider writes. Proof of a free key: a model without a free tier (gemini-3.1-pro-preview, 1 token) answers 429 with a FreeTier quota and limit 0. A project that gets billing later must be taken out by hand.

@@ -47,6 +47,10 @@ enum GuardHold {
         return done.wait(timeout: .now() + 0.7) == .success ? out : .late
     }
     static var standing: Bool { marked && stands(ask()) }
+    /// v125, right before a key is posted: the marker is written after the key filter starts, the status is answered by the thread
+    /// that starts it, so a lock that began is always in the answer (3 to 5 ms). No answer in time counts only with a marker.
+    static func blocksKeysNow() -> Bool { blocks(ask(), marked: marked) }
+    static func blocks(_ a: Answer, marked: Bool) -> Bool { a == .late ? marked : stands(a) }
 
     /// a running take looks here many times a second (one stat): at the first sight of a lock his box is written down
     static func glance() {
@@ -66,7 +70,7 @@ enum GuardHold {
         var free = Date()
         while Date().timeIntervalSince(start) < most {
             glance()
-            let held = stands(ask())
+            let held = blocksKeysNow()
             if held { free = Date() } else if Date().timeIntervalSince(free) >= calm { return true }
             usleep(100_000)
         }
@@ -87,6 +91,8 @@ enum GuardHold {
                 ("he took the Mac over: written", !said("overridden")), ("a paused lock lets his keys through: written", !said("on", paused: true)),
                 ("a lock that passes keys: written", !said("on", pass: true)), ("an old marker, no Macro Recorder: written", !stands(.none)),
                 ("Macro Recorder does not answer: held", stands(.late)),
+                ("no answer and no marker: written", !blocks(.late, marked: false)),
+                ("a lock on, its marker not yet written: no key is sent", blocks(.said(lock: "on", paused: false, keysPass: false, givingBack: false), marked: false)),
                 ("a paste as the lock comes on is doubted", overlaps(lockAt: t.addingTimeInterval(0.2), key: t)),
                 ("a paste well before the lock is believed", !overlaps(lockAt: t.addingTimeInterval(0.5), key: t)),
                 ("his box: he moved after the take was looked at", TextTarget.newer(lastAt: t, snapAt: t.addingTimeInterval(-1))),

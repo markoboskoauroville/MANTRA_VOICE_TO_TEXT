@@ -9,6 +9,7 @@ need "$(part 'private func remember(' Target.swift)" 'GuardHold.standing' "the j
 need "$(part 'static func insert(' Hands.swift)" 'GuardHold.waitUntilFree()' "a take does not wait for the lock"
 need "$(part 'static func insert(' Target.swift)" 'GuardHold.fell(on: pastedAt)' "a paste under a new lock is believed"
 need "$(part 'static func insert(' Target.swift)" 'Typer.held = true' "a wait inside the paste is counted as typing time (v124)"
+need "$(part 'static func paste(' Target.swift)" 'GuardHold.blocksKeysNow()' "a paste key is sent without asking whether a lock has just begun (v125)"
 need "$(part 'func showListening()' main.swift)" 'GuardHold.glance()' "a lock during the recording is not seen"
 need "$(part 'func sending(' main.swift)" 'GuardHold.glance()' "a lock while the take is written down is not seen"
 need "$(part 'func finish()' main.swift)" 'lookForTake()' "his box is not looked at when the take is released"
