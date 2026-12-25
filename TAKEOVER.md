@@ -1,5 +1,10 @@
 **Before a build:** run `python3 ~/Developer/DICTATION_FEATURES/tools/features_check.py vox` and build its MISSING rows; a new feature is written into `~/Developer/DICTATION_FEATURES/FEATURES.md` first, then built in both languages (Swift and Kotlin).
 
+**VM2, v127, 25.12.2026: A TAKE WHOSE MICROPHONE WAS STARTED AGAIN IS RECORDED TO ITS END.** Installed, Latest.
+- The session a restart replaces is stopped but kept (`Recorder.replaced`, Hands.swift) until the take is over: freed inside the take, it turns the new recording into digital zero from that moment (v125: from 3.0 s, v126: from 0 s). v126 is a pre-release, do not use.
+- `CaptureStart.Race` owns `done` and gives it away once, so the 3 s timer no longer decides when a session is freed.
+- Check: `.github/ci/mic_start.sh`, --selftest; live, silent, in a guard: private repo `tools/vtf/double_start.py <dir> 4` (0 of 4 short), table in tools/vtf/vm2/RESULT.md. Not tested: a real -11805, his own microphone.
+
 **VG2, v123 to v125, 25.12.2026: A TAKE WAITS WHILE THE MACRO RECORDER HAS THE SCREEN, THEN GOES INTO HIS OWN BOX.** Marko, 24.12.2026: "my transcription should wait in a queue until this stops and then paste it."
 - `GuardHold.swift`: the lock's marker file `~/.mantra_macro/lock_held` is looked at on the timers of a running take (one stat); only when it is there is 127.0.0.1:8829/status asked. A paused lock, one that passes keys, TAKE OVER and an old marker do not hold.
 - His box = the last one seen before the lock (`TextTarget.hisBox`; nothing is remembered while a lock stands). `Typer.insert` waits until the lock is off and his app was given back (0.9 s without a break), at most 330 s, then the note with Copy.

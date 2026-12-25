@@ -207,3 +207,6 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 ## v123 to v125 (25.12.2026): a take waits while the Macro Recorder has the screen
 - Lock on at the end of a take = the text waits, then goes into the box he was in before the lock; not sure = the note with Copy. Log `hold: ...`. Code `GuardHold.swift`; how: repo TAKEOVER.md, VG2.
 - Live test, silent, keyboard lease, about 2.5 minutes: `sh ~/Developer/MANTRA_VOICE_TO_TEXT_PRIVATE/tools/vtf/guard_check.sh [case:box:runs ...]` (boxes web, native, iterm). It removes its own takes from History.
+
+## v127 (25.12.2026): a restarted microphone records to the end
+- A replaced capture session is kept until the take is over (`Recorder.replaced`). Never v126. Live test, silent, 1 minute: `python3 ~/Developer/MANTRA_VOICE_TO_TEXT_PRIVATE/tools/vtf/double_start.py <dir> 4`. How: repo TAKEOVER.md, VM2.

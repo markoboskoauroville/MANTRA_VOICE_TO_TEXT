@@ -1,5 +1,10 @@
 # Lessons
 
+## v126 and v127 (25.12.2026): the fix that made it worse
+- An inferred cause can name the right object and the wrong direction: the timer that held the old session was what protected the take. Test the installed version at once and have the way back ready (install the version before, `gh release edit vN --latest`).
+- `gh run watch --exit-status` returned 0 for a run that never got a runner. Read the run's conclusion, then the version that is running, before believing a live test: 7 takes "of v126" were v125.
+- A cancelled DispatchWorkItem keeps its closure, and all it captured, until its deadline.
+
 ## v111 (23.12.2026): a helper program taken out again
 - A key can have a second owner outside the app: when F1 misbehaves, read ~/.mantra_macro/run_log.jsonl (trigger_fired) and ~/.mantra/one-of-three.log before the app's own code. A feature that adds a macro for a key takes it away when it goes.
 - "F1 and F2 released" as the last log line = an orderly quit asked from outside, not a crash.
