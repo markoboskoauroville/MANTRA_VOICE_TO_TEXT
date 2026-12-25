@@ -515,6 +515,7 @@ enum Writer {
             if sent ? !GuardHold.fell(on: pastedAt) : !GuardHold.standing { landed = sent; break }
             appendLog("hold: a lock came on during the paste into \(b.app)")
             strict = true
+            DispatchQueue.main.async { Typer.held = true; Typer.onHold?() }      // v124: this wait is no typing time either
             guard GuardHold.waitUntilFree() else { break }
             guard sent else { continue }
             if changed() { landed = true; break }
