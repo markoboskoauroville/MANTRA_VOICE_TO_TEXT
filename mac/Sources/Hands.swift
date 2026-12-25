@@ -100,6 +100,7 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
         open(replacing: old) { [self] ok in
             restarting = false
             guard ok else { gone(why, secs); return }
+            if let old { replaced.append(old) }
             CaptureStart.stop(old)
             Chunker.shared.fileIsShort()
             if paused { output?.pauseRecording() }
@@ -108,12 +109,16 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
             if finished != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.output?.stopRecording() } }
         }
     }
+    /// v127 (VM2): a replaced session is stopped, but KEPT until the take is over. Freed inside the take it turns the new recording into
+    /// digital zero from that moment on (measured: freed 3.0 s after the restart in v125, silent from 3.0 s; at once in v126, from 0 s).
+    private var replaced: [AVCaptureSession] = []
     private var restarting = false             // v119: the new session is on its way, the old one gives the sound
 
     private func gone(_ why: String, _ secs: TimeInterval) {
         appendLog(String(format: "microphone: the recording ended by itself after %.1f s (%@), try %d", secs, why, tries))
         CaptureStart.stop(session)
         session = nil; output = nil; started = nil; paused = false
+        replaced = []
         TakeMark.set(false)
         Duck.up()
         if let done = finished { finished = nil; done(nil); return }        // he had ended the take himself
@@ -219,6 +224,7 @@ final class Recorder: NSObject, AVCaptureFileOutputRecordingDelegate {
     private func ended(_ url: URL) {
         session?.stopRunning()
         session = nil; self.output = nil
+        replaced = []
         TakeMark.set(false)
         Duck.up()
         let done = finished

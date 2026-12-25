@@ -9,9 +9,9 @@ enum CaptureStart {
     static let limit = 3.0
 
     /// who comes first, the answer or the limit: the first one gets `done`, and nothing here holds it after that.
-    /// v126 (VM2): the timer of the limit kept `done` for its 3 s, and with it the session a restart had replaced; when that one was
-    /// freed, 3.0 s after the restart, the new recording went on as digital zero (8 of 8 restarted takes of v125). A cancelled
-    /// DispatchWorkItem would not do: it keeps its closure until its deadline.
+    /// v126 (VM2): the timer of the limit kept `done` for its 3 s, and with it the session a restart had replaced, which was then freed
+    /// inside the take (or inside the next one). Who frees it, and when: Recorder.replaced. A cancelled DispatchWorkItem would not do:
+    /// it keeps its closure until its deadline.
     private final class Race {
         private let lock = NSLock()
         private var done: ((Bool) -> Void)?
