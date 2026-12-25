@@ -1,5 +1,11 @@
 **Before a build:** run `python3 ~/Developer/DICTATION_FEATURES/tools/features_check.py vox` and build its MISSING rows; a new feature is written into `~/Developer/DICTATION_FEATURES/FEATURES.md` first, then built in both languages (Swift and Kotlin).
 
+**VC20, v128, 25.12.2026: CHIRP 3 GETS A PIECE EVERY 20 S BY THE CLOCK, NEVER AT A PAUSE.** Marko, 25.12.2026: "I want you to cut every 20 seconds by time and overlap."
+- `Chunker` mode `clock` (Chirp, every language, also AUTO), in place of v99's `sentences`. `Chunker.every` 20 s, `Chunker.overlap` 2 s: a piece starts 2 s before the end of the last. Under 20 s: one request. 20 s without speech: not sent.
+- `ChunkJoin.swift` writes the words both pieces heard once; half a word at the cut goes. Log: "chunks: words heard twice at each seam, written once: [6, 7]".
+- Switch "Chirp 3 while you talk" alone turns it on or off; "Cut at pauses" and its seconds are for the other models only (Gemini Transcribe 1, his main model, is still cut at pauses of 2 s).
+- Why 2 s and the tests: private repository, tools/vtf/vc20 (RESULT.md, bench.py, judge.py, guard_long.py, check.py).
+
 **VM2, v127, 25.12.2026: A TAKE WHOSE MICROPHONE WAS STARTED AGAIN IS RECORDED TO ITS END.** Installed, Latest.
 - The session a restart replaces is stopped but kept (`Recorder.replaced`, Hands.swift) until the take is over: freed inside the take, it turns the new recording into digital zero from that moment (v125: from 3.0 s, v126: from 0 s). v126 is a pre-release, do not use.
 - `CaptureStart.Race` owns `done` and gives it away once, so the 3 s timer no longer decides when a session is freed.

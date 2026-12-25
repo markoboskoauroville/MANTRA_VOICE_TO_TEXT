@@ -393,3 +393,7 @@ Poll the mouse (macOS draws a status item once per display, only one copy owns t
 - startRunning, and any CoreAudio start, may never return: not on the main thread, not on a queue the main thread waits for with `sync`.
 - A closure name in a `sample` may be a merged symbol (here `OutputDevice.watch`): read the frame under it before believing who called.
 - `log show` with subsystem com.apple.cameracapture gives every startRunning and its answer with milliseconds, for days back.
+
+## v128 (25.12.2026): pieces by the clock
+- Clean computer voices hid the faults of a seam: his own recordings showed a half word left in ("this screen screenshot"). Measure a joiner on his takes too.
+- A word that ends in a full stop is whole: dropping the last word at every cut inside speech lost "page.", "hall.", "internetu.".
