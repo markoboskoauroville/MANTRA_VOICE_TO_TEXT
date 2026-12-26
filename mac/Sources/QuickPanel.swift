@@ -299,6 +299,7 @@ final class QuickPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         case "quit", "use_other":
             if stripe.recorder.recording || stripe.busy { return "not while a dictation is open" }
             if Retake.job != nil { return "wait, a dictation is still being worked on" }
+            if Typer.inserting > 0 || FileJobs.busy { return "wait, a text or a file is still being written" }
             p.close()
             if a == "use_other" { return Exclusive.use(v) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { menuBar.quit() }       // v102: the page gets its answer first

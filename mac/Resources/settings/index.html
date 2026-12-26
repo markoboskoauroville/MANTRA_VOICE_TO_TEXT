@@ -14,15 +14,17 @@
 <link rel="stylesheet" href="/settings/mantra.css"><link rel="stylesheet" href="/settings/panels.css">
 <style>
   body.mp{font-size:13px;line-height:1.4;padding:18px 24px 28px;max-width:1180px;margin:0 auto}
-  header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-  header .mp-eyebrow{flex:1;font-size:11px;letter-spacing:.28em}
+  /* the title left, Close in the middle of the window, the search and the state right */
+  header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;margin-bottom:10px}
+  header .mp-eyebrow{font-size:11px;letter-spacing:.28em}
+  header .end{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
   #state{font:600 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
   #state.rec{color:var(--ac2)} #state.off{color:var(--er)}
   #tabs{flex-wrap:wrap;gap:6px 0;font-size:12px;margin-bottom:16px}#tabs .mp-link{letter-spacing:.14em}#tabs a:focus-visible{outline:1px solid var(--ac);outline-offset:4px;border-radius:4px}
   .tools{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}.tools>:first-child{flex:1}
   [hidden]{display:none!important}
   /* the search: every tab's panels in one column, only the rows found; a folded or hidden panel is open meanwhile */
-  .find{position:relative;flex:0 1 280px;min-width:120px}#find{width:100%;height:30px;padding:0 30px 0 13px;font-size:13px}
+  .find{position:relative;flex:0 1 280px;min-width:0}#find{width:100%;height:30px;padding:0 30px 0 13px;font-size:13px}
   #findX{position:absolute;right:3px;top:3px;width:24px;height:24px;border:0;border-radius:50%;background:none;color:var(--mu);font:15px/1 var(--sans);cursor:pointer}#findX:hover{color:var(--ac2)}
   .sf-no,.sf .tools,.sf .hint:not(#ver):not(.sf-yes){display:none!important}.sf .cols{grid-template-columns:minmax(0,640px);gap:0;justify-content:center}.sf [data-panel-col]{min-height:0}
   .sf .pn-hidden:not(.sf-no){display:block!important}.sf .pn-folded>.pn-bd{display:block}
@@ -84,7 +86,7 @@
   #msg:empty{display:none}
 </style></head>
 <body class="mp">
-<header><span class="mp-eyebrow">Vox to Txt</span><span class="find"><input id="find" class="mp-input" type="text" placeholder="Find a setting" aria-label="Find a setting" title="Command F" autocomplete="off" spellcheck="false"><button id="findX" type="button" aria-label="Clear the search" hidden>×</button></span><span id="state" role="status">loading</span></header>
+<header><span class="mp-eyebrow">Vox to Txt</span><button class="mp-btn go" id="quit" data-do="quit" title="Quit Vox to Txt completely">Close</button><span class="end"><span class="find"><input id="find" class="mp-input" type="text" placeholder="Find a setting" aria-label="Find a setting" title="Command F" autocomplete="off" spellcheck="false"><button id="findX" type="button" aria-label="Clear the search" hidden>×</button></span><span id="state" role="status">loading</span></span></header>
 <nav id="tabs" class="mp-links" aria-label="Sections"></nav>
 <div id="findOut" role="status" hidden><div id="findNone">No setting found</div><div id="findWin"></div></div>
 <main data-tab="history" hidden>

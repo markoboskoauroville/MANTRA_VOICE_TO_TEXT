@@ -62,6 +62,16 @@ const srv = http.createServer((q, r) => {
   const last = () => JSON.stringify(sent.at(-1)), first = await order('settings');
   t('the first opening is History', await p.evaluate(() => !document.querySelector('[data-tab=history]').hidden && location.hash === '#history'), p.url());
   await p.evaluate(() => localStorage.setItem('vox-tab', 'retranscribe')); await p.goto('about:blank'); await p.goto(url); await p.waitForTimeout(200); t('a remembered Retranscribe opens History', new URL(p.url()).hash === '#history' && await p.isVisible('[data-panel=again]'), p.url());
+  // VX-C1: Close stands in the middle of the title row and quits the app (never pressed against the running app here)
+  for (const w of [1280, 380]) {
+    await p.setViewportSize({ width: w, height: 860 });
+    const r = await p.evaluate(() => { const b = document.querySelector('header [data-do=quit]'), t = document.querySelector('header .mp-eyebrow'); if (!b) return null;
+      const x = b.getBoundingClientRect(), y = t.getBoundingClientRect(); return { off: x.x + x.width / 2 - innerWidth / 2, row: Math.abs(x.y + x.height / 2 - y.y - y.height / 2), left: y.x < x.x, text: b.textContent }; });
+    t(`Close in the middle of the title row, window ${w}`, r && r.text === 'Close' && Math.abs(r.off) <= 10 && r.row < 8 && r.left, JSON.stringify(r));
+    t(`  nothing wider than the window`, await wide(p) <= 0, await wide(p));
+  }
+  await p.setViewportSize({ width: 1280, height: 860 });
+  if (!live) { await p.screenshot({ path: out + '/close_header.png' }); if (await p.$('header [data-do=quit]')) { await p.click('header [data-do=quit]'); await p.waitForTimeout(200); t('Close asks the app to quit', last() === JSON.stringify(['do', { action: 'quit', value: '' }]), last()); await p.goto('about:blank'); await p.goto(url); await p.waitForFunction(() => document.getElementById('ver').textContent); } }
   t('the tabs are these', await p.evaluate(() => [...document.querySelectorAll('#tabs a')].map(a => a.hash.slice(1)).join()) === Object.keys(TABS).join(), 0);
   for (const [tab, ids] of Object.entries(TABS)) {
     await go(tab);
