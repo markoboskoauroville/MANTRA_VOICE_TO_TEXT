@@ -938,6 +938,7 @@ if CommandLine.arguments.contains("--bench") {
 }
 
 // --retest-keys: ⚙'s "Re-test keys" from the command line; --keys: how many keys each provider holds (numbers only)
+if CommandLine.arguments.contains("--right-menu") { print(MenuDisplay.rightMenuTitles.joined(separator: "|")); exit(0) }      // v130 test: what the right click offers
 if CommandLine.arguments.contains("--retest-keys") { print(KeyImporter.retest()); exit(0) }
 if CommandLine.arguments.contains("--keys") {
     for p in Provider.allCases { print("\(p.title): \(Keys.entries(p).count)") }

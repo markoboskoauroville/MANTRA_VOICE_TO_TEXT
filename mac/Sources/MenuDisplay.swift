@@ -4,8 +4,8 @@
 // The display is ONE view (StatusLine): it lives only in this status item's button. Same text, same states,
 // same hairline meter. The item is as long as the words (variable length), so nothing is cut; if the menu bar is crowded
 // macOS may hide it. v100 (Marko, 22.12.2026: "When I hover over the menu item of Vox, it gives me some kind of pop-up ... Don't give
-// me anything. When I click, I open my web page with settings and that's it"): nothing on hover, no menu; a left or right click
-// opens the settings page in his browser, always. Quit and Check for update are on that page (Settings, App).
+// me anything. When I click, I open my web page with settings and that's it"): nothing on hover, no menu; a left click
+// opens the settings page in his browser, always (v130: the RIGHT click gives the small menu: Settings, Quit app). Quit and Check for update are on that page (Settings, App).
 // Place: the autosaveName and a preferred position near 0 ask for the slot nearest the system icons and the clock.
 import AppKit
 
@@ -75,7 +75,31 @@ final class MenuDisplay: NSObject {
         return s.recorder.recording || s.busy || (s.unlanded && !s.lastText.isEmpty) || s.suggesting
     }
     var button: NSStatusBarButton? { item?.button }
-    @objc func panelClicked() { appendLog("menu bar: click, the settings page"); openPage() }
+    @objc func panelClicked() {
+        if NSApp.currentEvent?.type == .rightMouseUp { showRightMenu(); return }
+        appendLog("menu bar: click, the settings page"); openPage()
+    }
+    // v130 (Marko, 26.12.2026: "what is missing in Vox is right mouse button on the menu bar ... This is our standard. Right mouse
+    // button in the menu bar has some options. Right now I want to have option quit app. Any app which is in menu bar should have
+    // this option ... which are skipping this web interface of settings"): the right button gives a small menu, no page needed
+    static let rightMenuTitles = ["Settings", "Quit app"]
+    func rightMenu() -> NSMenu {
+        let m = NSMenu(); m.autoenablesItems = false
+        let a = NSMenuItem(title: MenuDisplay.rightMenuTitles[0], action: #selector(menuSettings), keyEquivalent: ""); a.target = self; m.addItem(a)
+        m.addItem(.separator())
+        let q = NSMenuItem(title: MenuDisplay.rightMenuTitles[1], action: #selector(menuQuit), keyEquivalent: ""); q.target = self
+        // never while a take is open (as the page's Close app): shown, greyed
+        if let s = stripe, s.recorder.recording || s.busy { q.isEnabled = false }
+        m.addItem(q)
+        return m
+    }
+    private func showRightMenu() {
+        guard let it = item else { return }
+        appendLog("menu bar: right click, the menu (\(MenuDisplay.rightMenuTitles.joined(separator: " | ")))")
+        it.menu = rightMenu(); it.button?.performClick(nil); it.menu = nil      // the left click keeps opening the page
+    }
+    @objc private func menuSettings() { openPage() }
+    @objc private func menuQuit() { appendLog("menu bar: Quit app from the right click menu"); menuBar.quit() }
     func openPage() { SettingsWeb.openInBrowser(SettingsPage.settingsURL) }
     /// where the item is on the screen (v52: a click on it while suggestions show must not count as a click elsewhere)
     var itemFrame: NSRect? { item?.button?.window?.frame }

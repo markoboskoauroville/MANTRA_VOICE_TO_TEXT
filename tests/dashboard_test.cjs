@@ -67,11 +67,17 @@ const srv = http.createServer((q, r) => {
     await p.setViewportSize({ width: w, height: 860 });
     const r = await p.evaluate(() => { const b = document.querySelector('header [data-do=quit]'), t = document.querySelector('header .mp-eyebrow'); if (!b) return null;
       const x = b.getBoundingClientRect(), y = t.getBoundingClientRect(); return { off: x.x + x.width / 2 - innerWidth / 2, row: Math.abs(x.y + x.height / 2 - y.y - y.height / 2), left: y.x < x.x, text: b.textContent }; });
-    t(`Close in the middle of the title row, window ${w}`, r && r.text === 'Close' && Math.abs(r.off) <= 10 && r.row < 8 && r.left, JSON.stringify(r));
+    t(`Close app in the middle of the title row, window ${w}`, r && r.text === 'Close app' && Math.abs(r.off) <= 10 && r.row < 8 && r.left, JSON.stringify(r));
     t(`  nothing wider than the window`, await wide(p) <= 0, await wide(p));
   }
   await p.setViewportSize({ width: 1280, height: 860 });
-  if (!live) { await p.screenshot({ path: out + '/close_header.png' }); if (await p.$('header [data-do=quit]')) { await p.click('header [data-do=quit]'); await p.waitForTimeout(200); t('Close asks the app to quit', last() === JSON.stringify(['do', { action: 'quit', value: '' }]), last()); await p.goto('about:blank'); await p.goto(url); await p.waitForFunction(() => document.getElementById('ver').textContent); } }
+  // v130: Close is the plain word: no fill, no outline; underlined only under the pointer
+  { const look = () => p.evaluate(() => { const c = getComputedStyle(document.querySelector('header [data-do=quit]')); return { bg: c.backgroundColor, img: c.backgroundImage, bw: c.borderTopWidth, sh: c.boxShadow, ul: c.textDecorationLine }; });
+    await p.mouse.move(5, 400); const a = await look(); await p.hover('header [data-do=quit]'); const b = await look(); await p.mouse.move(5, 400);
+    const bare = x => x.bg === 'rgba(0, 0, 0, 0)' && x.img === 'none' && x.bw === '0px' && x.sh === 'none';
+    t('Close is the plain word, no fill, no outline', bare(a) && bare(b) && a.ul === 'none', JSON.stringify(a));
+    t('  underlined under the pointer', b.ul === 'underline', JSON.stringify(b)); }
+  if (!live) { await p.hover('header [data-do=quit]'); await p.screenshot({ path: out + '/close_header_hover.png' }); await p.mouse.move(5, 400); await p.screenshot({ path: out + '/close_header.png' }); if (await p.$('header [data-do=quit]')) { await p.click('header [data-do=quit]'); await p.waitForTimeout(200); t('Close asks the app to quit', last() === JSON.stringify(['do', { action: 'quit', value: '' }]), last()); await p.goto('about:blank'); await p.goto(url); await p.waitForFunction(() => document.getElementById('ver').textContent); } }
   t('the tabs are these', await p.evaluate(() => [...document.querySelectorAll('#tabs a')].map(a => a.hash.slice(1)).join()) === Object.keys(TABS).join(), 0);
   for (const [tab, ids] of Object.entries(TABS)) {
     await go(tab);
@@ -219,7 +225,10 @@ const srv = http.createServer((q, r) => {
   await go('settings'); await p.click('[data-tab=settings] .pn-menu-b'); await p.click('[data-tab=settings] [data-pn-a=reset]'); await p.waitForTimeout(800); t('reset', await order('settings') === first, await order('settings'));
   if (live && Object.keys(keep).length) await p.request.post(lay, { data: keep });
   }
-  if (!live) { S.stamp = 'b'; S.version = 91; await p.waitForTimeout(3200); t('page loads itself again after an update', (await p.textContent('#ver')) === 'Version 91', 0); refuse = true; srv.close(); srv.closeAllConnections(); await p.waitForTimeout(2500); t('says when the app is not running', (await p.textContent('#state')) === 'not running', await p.textContent('#state')); }
+  if (!live) { S.stamp = 'b'; S.version = 91; await p.waitForTimeout(3200); t('page loads itself again after an update', (await p.textContent('#ver')) === 'Version 91', 0);
+  // v130 (Marko 26.12.2026: 'when app is closed, also its web UI setting is closed together with it'): the app says it is closing, the page closes itself
+    await p.evaluate(() => { window.close = () => { window.__closed = true; }; }); S.closing = true; await p.waitForTimeout(2600); t('page closes itself when the app closes', await p.evaluate(() => window.__closed === true), 0); S.closing = false;
+    refuse = true; srv.close(); srv.closeAllConnections(); await p.waitForTimeout(2500); t('says when the app is not running', (await p.textContent('#state')) === 'not running', await p.textContent('#state')); }
   t('no page errors', !errs.length, errs);
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

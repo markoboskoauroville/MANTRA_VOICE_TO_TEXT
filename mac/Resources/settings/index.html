@@ -86,7 +86,7 @@
   #msg:empty{display:none}
 </style></head>
 <body class="mp">
-<header><span class="mp-eyebrow">Vox to Txt</span><button class="mp-btn go" id="quit" data-do="quit" title="Quit Vox to Txt completely">Close</button><span class="end"><span class="find"><input id="find" class="mp-input" type="text" placeholder="Find a setting" aria-label="Find a setting" title="Command F" autocomplete="off" spellcheck="false"><button id="findX" type="button" aria-label="Clear the search" hidden>×</button></span><span id="state" role="status">loading</span></span></header>
+<header><span class="mp-eyebrow">Vox to Txt</span><button class="pn-close" id="quit" data-do="quit" title="Quit Vox to Txt completely">Close app</button><span class="end"><span class="find"><input id="find" class="mp-input" type="text" placeholder="Find a setting" aria-label="Find a setting" title="Command F" autocomplete="off" spellcheck="false"><button id="findX" type="button" aria-label="Clear the search" hidden>×</button></span><span id="state" role="status">loading</span></span></header>
 <nav id="tabs" class="mp-links" aria-label="Sections"></nav>
 <div id="findOut" role="status" hidden><div id="findNone">No setting found</div><div id="findWin"></div></div>
 <main data-tab="history" hidden>
@@ -273,7 +273,7 @@ for (const t of tabs) {
   tools.className = "tools"; tools.append(tg, menu); t.prepend(tools);
   P[name] = Panels.init({root: t, page: "vox-dashboard-" + name, layoutUrl: "/api/layout", toggles: tg, menu});
 }
-Panels.quitApp($("appRow"), {className: "b", run: () => act("quit")});
+Panels.quitApp($("appRow"), {className: "b", run: async () => { const ok = await act("quit"); if (ok) window.close(); return ok; }});
 // the address, else the tab shown last, else the first one (History); Retranscribe, a tab until v107, is History now
 const firstTab = (hash, saved, names) => [hash, saved].map(n => n === "retranscribe" ? "history" : n).find(n => names.includes(n)) || names[0];
 function showTab() {
@@ -337,7 +337,7 @@ for (const e of all("textarea")) {
   e.oninput = () => { e.dirty = true; clearTimeout(e.t); e.t = setTimeout(() => save(e), 900); };
   e.onblur = () => save(e);
 }
-for (const e of all("[data-do]")) e.onclick = () => act(e.dataset.do);
+for (const e of all("[data-do]")) e.onclick = async () => { const ok = await act(e.dataset.do); if (ok && e.dataset.do === "quit") window.close(); };
 for (const e of all("[data-open]")) e.onclick = () => post("open", {what: e.dataset.open});
 for (const e of all("[data-other]")) e.onclick = () => act("use_other", e.dataset.other);
 for (const e of all("[data-play]")) e.onclick = () => post("play", {which: e.dataset.play});
@@ -369,6 +369,7 @@ async function load(force) {
     if (!s.settings) throw 0;
     if (mine !== seq || pending) return;          // something was changed meanwhile: that answer is older
     if (stamp && s.stamp !== stamp && !all("textarea").some(e => e.dirty)) return location.reload();
+    if (s.closing) return window.close();        // v130: the app is closing: its page goes with it
     stamp = s.stamp; draw(s);
   } catch (e) { $("state").textContent = "not running"; $("state").className = "off"; }
 }

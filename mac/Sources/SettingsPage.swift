@@ -14,6 +14,9 @@ import AVFoundation
 import Speech
 
 enum SettingsPage {
+    /// v130: the app is closing (the page reads it in /api/state and closes itself); when a page last asked
+    static var closing = false
+    static var lastAsk = Date.distantPast
     static let address = "http://127.0.0.1:\(FileAPI.port)/dashboard"
     /// v100: what a click on the menu-bar item opens, in his browser
     static let settingsURL = URL(string: "http://127.0.0.1:\(FileAPI.port)/settings")!
@@ -222,7 +225,8 @@ enum SettingsPage {
             let resting = list.filter { k in m.states[Ring.fingerprint(k.key)].map { !Ring.usable($0) } ?? false }.count
             return ["name": p.title, "keys": list.count, "resting": resting]
         }
-        return ["app": "Vox to Txt (Mantra)", "version": appVersion, "stamp": stamp,
+        SettingsPage.lastAsk = Date()
+        return ["app": "Vox to Txt (Mantra)", "version": appVersion, "stamp": stamp, "closing": SettingsPage.closing,
                 "state": r.recording ? "recording" : (stripe.busy || stripe.styling) ? "writing" : "ready",
                 "settings": s, "options": o, "providers": providers,
                 "route": Frankfurt.badge == "FRA" ? "Frankfurt relay" : "direct",

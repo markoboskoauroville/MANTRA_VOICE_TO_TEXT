@@ -26,6 +26,10 @@ final class MenuBar: NSObject {
     func history() { stripe.openHistory() }
     func quit() {
         if stripe.recorder.recording || stripe.busy { return }       // never while a take is open (as OFF)
-        NSApp.terminate(nil)
+        // v130 (Marko 26.12.2026: "when app is closed, also its web UI setting is closed together with it"): an open page
+        // is told first (it asks every 2 s and closes itself), then the app goes
+        SettingsPage.closing = true
+        let open = Date().timeIntervalSince(SettingsPage.lastAsk) < 5
+        DispatchQueue.main.asyncAfter(deadline: .now() + (open ? 2.4 : 0)) { NSApp.terminate(nil) }
     }
 }

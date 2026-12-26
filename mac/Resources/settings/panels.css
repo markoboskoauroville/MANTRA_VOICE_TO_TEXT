@@ -36,3 +36,9 @@ html.pn-has-max .pn:not(.pn-max-on){display:none}
 .pn-menu-l button:hover{background:var(--hi,#332b23)}
 /* columns: any layout the page wants; an empty column still takes a drop */
 [data-panel-col]{min-height:40px;min-width:0}
+/* ---- Close: the one way a settings page closes its app (Marko, 26.12.2026: "It's a simple close without outline and without
+   fill. Just close text. When I hover over it, it just become underlined."). The words Close app (his word 26.12.2026: "instead of close, call it close app") in the middle of the title row;
+   pressing it quits the app completely. Never a filled or outlined button. */
+.pn-close{appearance:none;-webkit-appearance:none;border:0;outline:0;background:none;box-shadow:none;border-radius:0;padding:2px 4px;margin:0;font:inherit;font-size:13px;letter-spacing:.02em;color:var(--fg,inherit);cursor:pointer;text-decoration:none}
+.pn-close:hover,.pn-close:focus-visible{text-decoration:underline;text-underline-offset:4px;background:none}
+.pn-close:disabled{opacity:.5;cursor:default;text-decoration:none}
