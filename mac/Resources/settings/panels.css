@@ -11,8 +11,9 @@
 .pn-b:hover{color:var(--ink,#f3ecdf);border-color:var(--ac,#e9853b)}
 .pn-fold{transition:transform .15s var(--ease,ease);transform:rotate(90deg);font-size:16px}
 .pn-bd{padding:12px 14px}
-.pn-folded>.pn-bd{display:none}
-.pn-folded>.pn-hd{border-bottom:0}
+/* folded = only the title bar, except while the panel fills the page: then it shows what it holds */
+.pn-folded:not(.pn-max-on)>.pn-bd{display:none}
+.pn-folded:not(.pn-max-on)>.pn-hd{border-bottom:0}
 .pn-folded>.pn-hd .pn-fold{transform:rotate(0)}
 .pn-hidden{display:none!important}
 .pn-dragging{opacity:.35}
@@ -23,6 +24,14 @@ html.pn-has-max .pn:not(.pn-max-on){display:none}
 .pn-max-on{position:fixed;inset:10px;z-index:50;margin:0;display:flex;flex-direction:column}
 .pn-max-on>.pn-bd{flex:1;overflow:auto}
 .pn-max-on .pn-max{color:var(--ac,#e9853b)}
+/* clear X in text fields (drawn by panels.js): the browser's own search cross steps aside */
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+/* the search: only panels and items with a hit, a folded or hidden panel with a hit stands open meanwhile */
+html.pn-searching .pn:not(.pn-found),.pn-miss{display:none!important}
+html.pn-searching .pn.pn-found{display:block!important}
+html.pn-searching .pn.pn-found>.pn-bd{display:block}
+.pn-none{margin:14px;color:var(--mu,#a5998a);font:14px var(--sans,-apple-system,Helvetica,Arial,sans-serif)}
+.pn-none:empty{display:none}
 /* show / hide boxes, top left */
 .pn-toggles{display:flex;flex-wrap:wrap;gap:4px}
 .pn-tg{background:none;border:1px solid var(--ln,#3b3229);color:var(--fa,#7d7266);border-radius:var(--r-chip,6px);padding:2px 8px;font:10px/1.6 var(--mono,ui-monospace,Menlo,monospace);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}

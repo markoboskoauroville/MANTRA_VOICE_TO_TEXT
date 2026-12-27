@@ -16,11 +16,67 @@
        P.busy()         true while a panel is being dragged (do not re-render then)
        Panels.quitApp(el, {run})   the "Quit app" button of the app's settings; run() closes the app, false = it could not
        P.reset()        forget the layout; P.fold(id, bool) P.show(id, bool) P.max(id|null) P.state()
+       init({search: input, items: "[data-find]"})   the one search field: typing leaves only the items that hold every typed
+                        word (their text, title and data-find; a panel's own title brings all its items), also inside folded and
+                        hidden panels, which open for as long as the search lasts; Esc empties it; "nothing found" when so.
+       P.find()         search again (apply() does it by itself)
+   Every text field of the page gets the clear X by itself (hover + text; on touch whenever it holds text).
    Layout = {cols: {main: [ids]}, folded: [ids], hidden: [ids]} in localStorage "panels:<page>" and, if layoutUrl
    is given, GET <layoutUrl>?page=<page> at start (the server wins when it has one) and POST the same JSON on change. */
 window.Panels = (function () {
   "use strict";
+  let api_clearX = () => {};
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // ---- Clear X: every text field of the page (Marko, 26.12.2026, boot/rules/input-clear-x-everywhere.md). Pointer over a field
+  // with text = an X at its right end; a click there empties it, keeps the cursor and fires "input". On a touch screen (no
+  // hover) every field with text has it. The X is the field's own background picture: no extra elements, the page's layout
+  // stays its own, and it holds for fields drawn later.
+  (function clearX() {
+    const FIELDS = 'input:not([type]),input[type="text" i],input[type="search" i],input[type="url" i],input[type="email" i],input[type="tel" i],input[type="password" i]';
+    const ZONE = 26, touch = matchMedia("(hover: none)").matches, on = new Map();
+    const X = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="#a5998a" stroke-width="1.2" stroke-linecap="round"/></svg>') + '")';
+    const PROPS = ["background-image", "background-repeat", "background-position", "background-size", "padding-right", "box-sizing", "width", "height", "cursor"];
+    let over = null;
+    const field = t => t && t.matches && t.matches(FIELDS) ? t : null;
+    const inZone = (f, e) => e.clientX >= f.getBoundingClientRect().right - ZONE;
+
+    function put(f) {
+      if (on.has(f)) return;
+      const was = PROPS.map(k => [k, f.style.getPropertyValue(k), f.style.getPropertyPriority(k)]);
+      const w = f.offsetWidth, h = f.offsetHeight, pad = parseFloat(getComputedStyle(f).paddingRight) || 0;
+      const set = (k, v) => f.style.setProperty(k, v, "important");
+      set("padding-right", Math.max(pad, ZONE) + "px");
+      // a field that sizes itself would grow by the padding: hold it at the size it had
+      if (w && f.offsetWidth !== w) { set("box-sizing", "border-box"); set("width", w + "px"); set("height", h + "px"); }
+      set("background-image", X); set("background-repeat", "no-repeat"); set("background-position", "right 8px center"); set("background-size", "10px 10px");
+      on.set(f, was);
+    }
+    function off(f) {
+      const was = on.get(f); if (!was) return;
+      for (const [k, v, pr] of was) { if (v) f.style.setProperty(k, v, pr); else f.style.removeProperty(k); }
+      on.delete(f);
+    }
+    function refresh(f) { if (f.value && !f.disabled && !f.readOnly && (touch || f === over)) put(f); else off(f); }
+    const all = () => { for (const f of [...on.keys()]) if (!f.isConnected) on.delete(f); document.querySelectorAll(FIELDS).forEach(refresh); };
+
+    document.addEventListener("pointerover", e => { const f = field(e.target); if (f) { over = f; refresh(f); } }, true);
+    document.addEventListener("pointerout", e => { const f = field(e.target); if (f && e.relatedTarget !== f) { if (over === f) over = null; refresh(f); } }, true);
+    document.addEventListener("pointermove", e => {
+      const f = field(e.target); if (!f) return;
+      over = f; refresh(f);
+      if (on.has(f)) f.style.setProperty("cursor", inZone(f, e) ? "pointer" : "text", "important");
+    }, true);
+    document.addEventListener("input", e => { const f = field(e.target); if (f) refresh(f); }, true);
+    document.addEventListener("pointerdown", e => {
+      const f = field(e.target); if (!f || e.button !== 0 || !on.has(f) || !inZone(f, e)) return;
+      e.preventDefault();
+      f.value = ""; f.focus();
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    }, true);
+    if (touch) { document.addEventListener("focusout", all, true); if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", all); else all(); }
+    api_clearX = () => { if (touch) all(); };
+  })();
 
   function init(opt) {
     opt = opt || {};
@@ -96,6 +152,41 @@ window.Panels = (function () {
       }
       paintMax();
       drawToggles();
+      api_clearX();
+      find();
+    }
+
+    // ---- the search field (Marko, 25.12.2026, boot/rules/search-field-everywhere.md). It only adds classes of its own
+    // (pn-found, pn-miss): the folds, the hidden panels and the order are never touched, so an empty field is the page as it was.
+    const plain = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+    let none = null;
+    function find() {
+      if (!opt.search) return;
+      const words = plain(opt.search.value).split(/\s+/).filter(Boolean), sel = opt.items || "[data-find]";
+      const holds = t => { t = plain(t); return words.every(w => t.includes(w)); };
+      document.documentElement.classList.toggle("pn-searching", !!words.length);
+      let hits = 0;
+      for (const p of panels()) {
+        const items = [...p.querySelectorAll(sel)], title = !!words.length && holds(p.dataset.title || p.dataset.panel);
+        let n = 0;
+        for (const i of items) {
+          const ok = !words.length || title || holds(i.textContent + " " + (i.title || "") + " " + (i.dataset.find || ""));
+          i.classList.toggle("pn-miss", !ok); if (ok) n++;
+        }
+        if (!items.length && words.length && (title || holds(p.textContent))) n = 1;
+        p.classList.toggle("pn-found", !!words.length && n > 0);
+        hits += n;
+      }
+      if (!none) {
+        none = document.createElement("p"); none.className = "pn-none"; none.setAttribute("role", "status");
+        const first = root.querySelector("[data-panel-col]"), grid = first && first.parentElement;
+        if (grid) grid.parentElement.insertBefore(none, grid);
+      }
+      none.textContent = words.length && !hits ? "nothing found" : "";
+    }
+    if (opt.search) {
+      opt.search.addEventListener("input", () => { if (maxed) max(null); find(); });
+      opt.search.addEventListener("keydown", e => { if (e.key === "Escape" && opt.search.value) { e.stopPropagation(); opt.search.value = ""; opt.search.dispatchEvent(new Event("input", { bubbles: true })); } });
     }
 
     function fold(id, on) { const p = byId(id); if (!p) return; p.classList.toggle("pn-folded", !!on); p.querySelector(".pn-fold").setAttribute("aria-expanded", String(!on)); save(); }
@@ -187,7 +278,7 @@ window.Panels = (function () {
     }
 
     const api = {
-      apply, reset, fold, show, max,
+      apply, reset, fold, show, max, find,
       busy: () => !!dragging,
       state: () => JSON.parse(JSON.stringify(L)),
       onChange: f => listeners.push(f),

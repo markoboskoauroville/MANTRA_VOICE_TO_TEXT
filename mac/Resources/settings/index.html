@@ -25,7 +25,6 @@
   [hidden]{display:none!important}
   /* the search: every tab's panels in one column, only the rows found; a folded or hidden panel is open meanwhile */
   .find{position:relative;flex:0 1 280px;min-width:0}#find{width:100%;height:30px;padding:0 30px 0 13px;font-size:13px}
-  #findX{position:absolute;right:3px;top:3px;width:24px;height:24px;border:0;border-radius:50%;background:none;color:var(--mu);font:15px/1 var(--sans);cursor:pointer}#findX:hover{color:var(--ac2)}
   .sf-no,.sf .tools,.sf .hint:not(#ver):not(.sf-yes){display:none!important}.sf .cols{grid-template-columns:minmax(0,640px);gap:0;justify-content:center}.sf [data-panel-col]{min-height:0}
   .sf .pn-hidden:not(.sf-no){display:block!important}.sf .pn-folded>.pn-bd{display:block}
   .sf .row.sf-first{border-top:0}.sf #tabs .here{color:inherit;text-decoration:none}
@@ -86,7 +85,7 @@
   #msg:empty{display:none}
 </style></head>
 <body class="mp">
-<header><span class="mp-eyebrow">Vox to Txt</span><button class="pn-close" id="quit" data-do="quit" title="Quit Vox to Txt completely">Close app</button><span class="end"><span class="find"><input id="find" class="mp-input" type="text" placeholder="Find a setting" aria-label="Find a setting" title="Command F" autocomplete="off" spellcheck="false"><button id="findX" type="button" aria-label="Clear the search" hidden>×</button></span><span id="state" role="status">loading</span></span></header>
+<header><span class="mp-eyebrow">Vox to Txt</span><button class="pn-close" id="quit" data-do="quit" title="Quit Vox to Txt completely">Close app</button><span class="end"><span class="find"><input id="find" class="mp-input" type="text" placeholder="Find a setting" aria-label="Find a setting" title="Command F" autocomplete="off" spellcheck="false"></span><span id="state" role="status">loading</span></span></header>
 <nav id="tabs" class="mp-links" aria-label="Sections"></nav>
 <div id="findOut" role="status" hidden><div id="findNone">No setting found</div><div id="findWin"></div></div>
 <main data-tab="history" hidden>
@@ -293,7 +292,7 @@ if (found) CSS.highlights.set("found", found);
 let searching = false;
 function search() {
   const q = $("find").value, on = SettingsSearch.words(q).length > 0, hits = SettingsSearch.find(q), ids = new Set(hits.map(e => e.id));
-  $("findX").hidden = !q; if (found) found.clear();
+  if (found) found.clear();
   if (on && !searching) for (const n in P) P[n].max(null);
   if (on) au.pause();
   searching = on; document.body.classList.toggle("sf", on);
@@ -317,7 +316,6 @@ function search() {
 }
 function clearFind() { $("find").value = ""; search(); }
 $("find").oninput = search;
-$("findX").onclick = () => { clearFind(); $("find").focus(); };
 $("tabs").addEventListener("click", () => { if (searching) clearFind(); });
 addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); $("find").focus(); $("find").select(); }
