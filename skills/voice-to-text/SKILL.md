@@ -210,3 +210,6 @@ Marko, for the MPA Lessons Analyzer: "I want to see this thing open up and it's 
 
 ## v127 (25.12.2026): a restarted microphone records to the end
 - A replaced capture session is kept until the take is over (`Recorder.replaced`). Never v126. Live test, silent, 1 minute: `python3 ~/Developer/MANTRA_VOICE_TO_TEXT_PRIVATE/tools/vtf/double_start.py <dir> 4`. How: repo TAKEOVER.md, VM2.
+
+## One of three on F1 (27.12.2026, VD1)
+- The V's page (Voice Engine v82) chooses the dictation engine: Vox, Handy or Speechify, one alive at a time: `curl -s -X POST 127.0.0.1:8987/dictation -d '{"engine":"vox"}'`. Vox is quit and started, never changed; a take going on refuses the switch. Vox gone: ~/.mantra/one-of-three.log, then this door.
