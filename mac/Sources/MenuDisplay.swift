@@ -66,7 +66,7 @@ final class MenuDisplay: NSObject {
     private let vox: NSTextField = {
         let t = NSTextField(labelWithString: "VOX")
         t.font = .monospacedSystemFont(ofSize: 10.5, weight: .semibold)   // v77: 10.5 pt gives 8 cap rows, even, so 24 pt bar centres to the pixel (v76 had 7.3 rows, 0.4 px high)
-        t.textColor = NSColor(srgbRed: 0.910, green: 0.627, blue: 0.478, alpha: 1)   // v76: COPPER #e8a07a like the other Mantra apps (Marko 15.12.2026)
+        t.textColor = NSColor(srgbRed: 233.0 / 255, green: 133.0 / 255, blue: 59.0 / 255, alpha: 1)   // v132: the kit orange #e9853b, the default of his menu-bar apps (Marko 26.12.2026)
         t.alignment = .center
         return t
     }()
@@ -75,6 +75,11 @@ final class MenuDisplay: NSObject {
         return s.recorder.recording || s.busy || (s.unlanded && !s.lastText.isEmpty) || s.suggesting
     }
     var button: NSStatusBarButton? { item?.button }
+    /// the colour the resting view (the word VOX) is drawn in, as #rrggbb (flag --bar-colour, tests/bar_colour_test.py)
+    var restColourHex: String {
+        guard let c = vox.textColor?.usingColorSpace(.sRGB) else { return "none" }
+        return String(format: "#%02x%02x%02x", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+    }
     @objc func panelClicked() {
         if NSApp.currentEvent?.type == .rightMouseUp { showRightMenu(); return }
         appendLog("menu bar: click, the settings page"); openPage()
