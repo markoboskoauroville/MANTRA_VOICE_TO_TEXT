@@ -371,27 +371,6 @@ enum Typer {
             }
         }
     }
-
-    static func paste(_ text: String) {
-        let pb = NSPasteboard.general
-        let saved = pb.pasteboardItems?.map { item -> [NSPasteboard.PasteboardType: Data] in
-            var d: [NSPasteboard.PasteboardType: Data] = [:]
-            for t in item.types { if let v = item.data(forType: t) { d[t] = v } }
-            return d
-        } ?? []
-        pb.clearContents()
-        pb.setString(text, forType: .string)
-        pressKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {          // after the paste, his clipboard as it was
-            pb.clearContents()
-            let items = saved.map { d -> NSPasteboardItem in
-                let i = NSPasteboardItem()
-                for (t, v) in d { i.setData(v, forType: t) }
-                return i
-            }
-            if !items.isEmpty { pb.writeObjects(items) }
-        }
-    }
 }
 
 // MARK: v19, STYLE IN ANY TEXT BOX (Marko, 31.10.2026: "this styling works always. I can click anywhere where there is a

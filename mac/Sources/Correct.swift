@@ -209,7 +209,7 @@ enum Correct {
     static func copySelection(_ el: AXUIElement) -> String? {
         guard Prefs.pasteFallback, !Writer.isTerminal(el), Writer.focus(el) else { return nil }
         let pb = NSPasteboard.general
-        return Writer.withClipboard(nil) { () -> String? in
+        return Writer.withClipboard { () -> String? in
             let before = pb.changeCount
             guard Writer.keys(el, kVK_ANSI_C) else { return nil }
             for _ in 0..<10 where pb.changeCount == before { usleep(50_000) }

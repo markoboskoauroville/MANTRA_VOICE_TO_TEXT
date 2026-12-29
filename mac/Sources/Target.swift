@@ -361,25 +361,12 @@ enum Writer {
         return true
     }
 
-    /// his clipboard kept, `work` done with the clipboard holding `text` (nil: emptied), his clipboard put back
-    static func withClipboard<T>(_ text: String?, _ work: () -> T) -> T {
-        let pb = NSPasteboard.general
-        let saved = pb.pasteboardItems?.map { item -> [NSPasteboard.PasteboardType: Data] in
-            var d: [NSPasteboard.PasteboardType: Data] = [:]
-            for t in item.types { if let v = item.data(forType: t) { d[t] = v } }
-            return d
-        } ?? []
+    /// his clipboard kept, `work` done with an emptied one (⌘C fills it), his clipboard put back
+    static func withClipboard<T>(_ work: () -> T) -> T {
+        let pb = NSPasteboard.general, kept = Lent.keep(pb)
         pb.clearContents()
-        if let text { pb.setString(text, forType: .string) }
-        let out = work()
-        pb.clearContents()
-        let items = saved.map { d -> NSPasteboardItem in
-            let i = NSPasteboardItem()
-            for (t, v) in d { i.setData(v, forType: t) }
-            return i
-        }
-        if !items.isEmpty { pb.writeObjects(items) }
-        return out
+        defer { Lent.giveBack(kept, to: pb) }
+        return work()
     }
 
     /// v98: when ⌘V was last pressed: that is when the text is in the box, not when the clipboard is his again (Stages)
@@ -389,21 +376,23 @@ enum Writer {
     /// the text pasted where the box's caret or selection is (selectAll: the whole box first); false when keys could not go there
     static func paste(_ text: String, into el: AXUIElement, selectAll: Bool, strict: Bool = false) -> Bool {
         guard Prefs.pasteFallback, focus(el, strict: strict) else { return false }
-        return withClipboard(text) { () -> Bool in
+        let end = Lent.lend(text, stop: { GuardHold.fell(on: pastedAt) }) { () -> Bool in
             if selectAll { guard keys(el, kVK_ANSI_A) else { return false }; usleep(80_000) }
             if GuardHold.blocksKeysNow() { keptBack = true; return false }          // v125: a key sent into a lock is lost, or replayed later
             guard keys(el, kVK_ANSI_V) else { return false }
             pastedAt = Date()
-            usleep(600_000)                    // the app reads the clipboard on its own time (Electron later than AppKit)
             return true
         }
+        if end == .neverRead { appendLog("typing: nobody read the clipboard after the paste key: the take stays on it") }
+        if end == .hisCopy { appendLog("typing: the clipboard changed during the paste: left as it is") }
+        return end != .notSent
     }
 
     /// STYLE in a box that does not let its text be read: ⌘A ⌘C in it, his clipboard put back
     static func copyOut(_ el: AXUIElement) -> String? {
         guard Prefs.pasteFallback, !isTerminal(el), focus(el) else { return nil }
         let pb = NSPasteboard.general
-        return withClipboard(nil) { () -> String? in
+        return withClipboard { () -> String? in
             let before = pb.changeCount
             guard keys(el, kVK_ANSI_A) else { return nil }
             usleep(80_000)

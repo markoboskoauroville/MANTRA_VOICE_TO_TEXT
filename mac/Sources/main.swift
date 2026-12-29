@@ -1108,9 +1108,10 @@ if CommandLine.arguments.contains("--selftest") {
     t("read: blank is empty", rp(nil, "  \n", "", false) == .empty)
     t("read: no value is unreadable (then select all + copy)", rp(nil, nil, "", false) == .unreadable)
     // the clipboard is put back exactly
-    let pb = NSPasteboard.general
+    let pb = NSPasteboard(name: .init("vox-selftest-\(getpid())"))       // v133: a private one, never his
     pb.clearContents(); pb.setString("ORIGINAL-CLIPBOARD", forType: .string)
-    let inside = Writer.withClipboard("STYLED") { pb.string(forType: .string) }
+    var inside: String?
+    Lent.lend("STYLED", on: pb) { inside = pb.string(forType: .string); return true }
     t("clipboard: holds the text inside", inside == "STYLED")
     t("clipboard: put back exactly", pb.string(forType: .string) == "ORIGINAL-CLIPBOARD")
     // the relay watcher: one notice per change, a growing pause, quiet retries
