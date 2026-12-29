@@ -5,3 +5,7 @@ obj/
 *.zip
 .DS_Store
 dist/
+# documents live in the private repository; these three are local links into it
+/TAKEOVER.md
+/LESSONS.md
+/momentaryupdates.md
