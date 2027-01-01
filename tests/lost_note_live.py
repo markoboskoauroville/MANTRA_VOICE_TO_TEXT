@@ -6,6 +6,8 @@ A text given to Vox by its own test hook (.typetext: the same road a take's word
  3 a second text: the same note, new words.   4 Copy: the clipboard is the text, the note is gone.   His clipboard and app come back."""
 import subprocess, sys, time, os, json, urllib.request
 import AppKit, Quartz, ApplicationServices as AX
+sys.path.insert(0, os.path.expanduser('~/Developer/MACRO_SKILLS/tools')); import hand
+hand.check()       # no input guard = exit 3, nothing touched (1.1.2027)
 D = sys.argv[1]; F = os.path.join(D, "lostnote.txt"); APP = "Vox to Txt (Mantra)"
 WS = AppKit.NSWorkspace.sharedWorkspace(); bad = 0
 def sh(*a): return subprocess.run(a, capture_output=True, text=True, timeout=8).stdout.strip()
@@ -61,12 +63,14 @@ try:
         t = part("lostNoteText"); check("the note holds the whole text", t is not None and attr(t, "AXValue") == B)
         say(C); wait(lambda: (lambda t: t and attr(t, "AXValue") == C)(part("lostNoteText")))
         check("a second text replaces the first", attr(part("lostNoteText"), "AXValue") == C)
-        AX.AXUIElementPerformAction(part("lostNoteCopy"), "AXPress"); spin(.5)
+        with hand.held("Vox note test: Copy"): AX.AXUIElementPerformAction(part("lostNoteCopy"), "AXPress")
+        spin(.5)
         check("Copy: the clipboard is the text", pb.stringForType_("public.utf8-plain-text") == C)
         check("Copy: the note is gone", note() is None); check("the app in front is still the same", front() == "Finder", front())
 finally:
     x = part("lostNoteClose") if note() else None
-    if x: AX.AXUIElementPerformAction(x, "AXPress")
+    if x:
+        with hand.held("Vox note test: close the note"): AX.AXUIElementPerformAction(x, "AXPress")
     pb.clearContents(); items = []
     for d in kept:
         i = AppKit.NSPasteboardItem.alloc().init()
